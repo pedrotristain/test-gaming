@@ -1,0 +1,26 @@
+Mini-Boss Cards
+
+A Low-Tech Mech - 2 RS, 3 GA
+A Miniature T-Rex - 2 YS, 2 GA, 2 RS
+A Very Mini Mini-Boss - 1 PJ, 1 YS, 1 BS
+A Wizard of Ill Repute - 4 BS, 2 PJ
+Giant Enemy Crab - 3 GA, 3 YS
+The Collector - 1 YS, 1 GA, 1 RS, 1 BS, 1 PJ
+The Goblin King - 2 BS, 1 RS, 2 YS
+The Rat King - 3 PJ, 3 RS
+The Dreaded Tri-Bread - 2 PJ, 1 BS, 2 GA
+Das Boot! - 2 RS, 3 PJ
+
+
+Event Cards
+
+A Boo Boo - All Players discard 1 card.
+Ambush! - Flip the next 2 Dugeon Cards. You must defeat both before moving on.
+Confusion - All Players: Pass your hand to another player.
+An Ungodly Amount of Porcupines - All Players: Draw 3 cards then discard 3 cards.
+Dungeon Error in Your Favor - All Players: Draw 5 cards.
+Gimme a Hand! - Select a Player: All players pass their hands to the selected player.
+Locked Door! - Pick a Resource (Arrow, Sword, etc.). All players must discard all cards with that Resource.
+Sudden Illness - All Players: Discard your hand.
+Trap Door - All Players: Discard 3 cards.
+Yet More Spikes! - Choose a Player: That Player discard their hand.

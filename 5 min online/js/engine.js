@@ -1,0 +1,429 @@
+// Game-agnostic session engine.
+//
+// Sync model (host-authoritative):
+//  - The host owns the game state and runs `game.tick()` at `game.config.tickRate`.
+//  - Clients send continuous input (`game.readInput`) and discrete actions (`keyActions`, `pointerAction`).
+//  - The host broadcasts state snapshots; clients render them with optional `game.interpolate`.
+//  - Chat and one-off events (`ctx.event`) are relayed through the host to everyone.
+
+const MAX_NAME = 20;
+const MAX_CHAT = 300;
+const CHAT_BURST = 5;
+const CHAT_WINDOW_MS = 4000;
+const DEFAULT_COLORS = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#f06292', '#4db6ac', '#e57373', '#9575cd', '#fff176'];
+const SWIPE_PX = 60; // screen pixels a multi-finger swipe must travel
+// Touch screens (tablets) may shrink the canvas to fit; mouse users keep the world size as the minimum.
+const isTouchScreen = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
+export const cleanName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME) || 'Player';
+
+export class GameSession {
+  /**
+   * @param {object} opts
+   * @param {object} opts.game     Game definition (see games/*.js)
+   * @param {import('./network.js').Network} opts.net
+   * @param {HTMLCanvasElement} opts.canvas
+   * @param {string} opts.name     Local player name
+   * @param {object} opts.ui       { setPlayers(list, myId), addChat(msg), addSystem(text), onDisconnected(reason) }
+   * @param {object} [opts.welcome] Welcome message from host (clients only)
+   */
+  constructor({ game, net, canvas, name, ui, welcome }) {
+    this.game = game;
+    this.net = net;
+    this.ui = ui;
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.config = game.config;
+    this.tickMs = 1000 / (this.config.tickRate || 20);
+    this.isHost = net.isHost;
+    this.local = {}; // per-browser scratch space for visual-only data (effects, hover, ...)
+    this.keys = new Set();
+    this.pointer = { x: 0, y: 0, down: false, button: 0, type: 'mouse' };
+    this.lastInputJson = '';
+    this.unsubs = [];
+    this.destroyed = false;
+
+    this.scale = 1;
+    this._fit();
+
+    if (this.isHost) this._initHost(name);
+    else this._initClient(welcome);
+
+    this._bindInput();
+    if (canvas.parentElement && window.ResizeObserver) {
+      const ro = new ResizeObserver(this._fit);
+      ro.observe(canvas.parentElement);
+      this.unsubs.push(() => ro.disconnect());
+    }
+    this.raf = requestAnimationFrame(this._frame);
+  }
+
+  // ---------- Host ----------
+
+  _initHost(name) {
+    this.myId = this.net.id;
+    this.roster = new Map();
+    this.tickCount = 0;
+    this.lastStateJson = '';
+    this.state = this.game.createInitialState(this.config);
+    this.hostCtx = {
+      config: this.config,
+      getPlayer: (id) => this.roster.get(id),
+      event: (type, data) => this._event(type, data),
+    };
+    this._addPlayer(this.myId, name, true);
+    this.ui.setPlayers(this._rosterList(), this.myId);
+
+    this.unsubs.push(
+      this.net.on('message', (from, msg) => this._onClientMessage(from, msg)),
+      this.net.on('disconnect', (id) => this._removePlayer(id))
+    );
+    this._startTicker();
+  }
+
+  // Worker-based timer keeps the simulation running when the host's tab is in the background.
+  _startTicker() {
+    const tick = () => this._tick();
+    try {
+      const src = `setInterval(() => postMessage(0), ${this.tickMs});`;
+      this.workerUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      this.worker = new Worker(this.workerUrl);
+      this.worker.onmessage = tick;
+    } catch {
+      this.interval = setInterval(tick, this.tickMs);
+    }
+  }
+
+  _tick() {
+    const inputs = {};
+    for (const [id, p] of this.roster) inputs[id] = p.input || {};
+    this.game.tick?.(this.state, this.tickMs / 1000, inputs, this.hostCtx);
+    this.tickCount++;
+    const json = JSON.stringify(this.state);
+    if (json !== this.lastStateJson) {
+      this.lastStateJson = json;
+      this.net.broadcast(`{"t":"state","tick":${this.tickCount},"state":${json}}`);
+    }
+  }
+
+  _pickColor() {
+    const palette = this.config.playerColors || DEFAULT_COLORS;
+    const used = new Set([...this.roster.values()].map((p) => p.color));
+    return palette.find((c) => !used.has(c)) || palette[this.roster.size % palette.length];
+  }
+
+  _addPlayer(id, name, isHost = false) {
+    const player = { id, name: cleanName(name), color: this._pickColor(), isHost, input: {}, chatTimes: [] };
+    this.roster.set(id, player);
+    this.game.onPlayerJoin?.(this.state, this._publicPlayer(player), this.hostCtx);
+    return player;
+  }
+
+  _removePlayer(id) {
+    const p = this.roster.get(id);
+    if (!p) return;
+    this.roster.delete(id);
+    this.game.onPlayerLeave?.(this.state, id, this.hostCtx);
+    this._broadcastRoster();
+    this._system(`${p.name} left`);
+  }
+
+  _publicPlayer({ id, name, color, isHost }) {
+    return { id, name, color, isHost };
+  }
+
+  _rosterList() {
+    return [...this.roster.values()].map((p) => this._publicPlayer(p));
+  }
+
+  _broadcastRoster() {
+    const players = this._rosterList();
+    this.net.broadcast({ t: 'roster', players });
+    this.ui.setPlayers(players, this.myId);
+  }
+
+  _onClientMessage(from, msg) {
+    const player = this.roster.get(from);
+    if (msg.t === 'hello') {
+      if (player) return;
+      const p = this._addPlayer(from, msg.name);
+      this.net.send(from, { t: 'welcome', you: from, gameId: this.game.id, tick: this.tickCount, state: this.state, players: this._rosterList() });
+      this._broadcastRoster();
+      this._system(`${p.name} joined`);
+      return;
+    }
+    if (!player) return;
+    switch (msg.t) {
+      case 'input':
+        if (msg.input && typeof msg.input === 'object') player.input = msg.input;
+        break;
+      case 'action':
+        this._applyAction(from, msg.name, msg.payload);
+        break;
+      case 'chat':
+        this._chat(from, msg.text);
+        break;
+    }
+  }
+
+  _applyAction(playerId, name, payload) {
+    const actions = this.game.actions || {};
+    if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(actions, name)) return;
+    actions[name](this.state, playerId, payload ?? {}, this.hostCtx);
+  }
+
+  _event(type, data) {
+    this.net.broadcast({ t: 'event', type, data });
+    this.game.onEvent?.(type, data, this.local);
+  }
+
+  _chat(fromId, text) {
+    const p = this.roster.get(fromId);
+    text = String(text ?? '').slice(0, MAX_CHAT).trim();
+    if (!p || !text) return;
+    const now = Date.now();
+    p.chatTimes = p.chatTimes.filter((t) => now - t < CHAT_WINDOW_MS);
+    if (p.chatTimes.length >= CHAT_BURST) return;
+    p.chatTimes.push(now);
+    const msg = { t: 'chat', from: p.id, name: p.name, color: p.color, text, ts: now };
+    this.net.broadcast(msg);
+    this.ui.addChat(msg, this.myId);
+  }
+
+  _system(text) {
+    this.net.broadcast({ t: 'system', text });
+    this.ui.addSystem(text);
+  }
+
+  // ---------- Client ----------
+
+  _initClient(welcome) {
+    this.myId = welcome.you;
+    this.prev = null;
+    this.curr = { state: welcome.state, at: performance.now() };
+    this.ui.setPlayers(welcome.players, this.myId);
+    this.unsubs.push(
+      this.net.on('message', (_from, msg) => this._onHostMessage(msg)),
+      this.net.on('disconnect', () => this._disconnected('The host left the game.'))
+    );
+  }
+
+  _onHostMessage(msg) {
+    switch (msg.t) {
+      case 'state':
+        this.prev = this.curr;
+        this.curr = { state: msg.state, at: performance.now() };
+        break;
+      case 'roster':
+        this.ui.setPlayers(msg.players, this.myId);
+        break;
+      case 'chat':
+        this.ui.addChat(msg, this.myId);
+        break;
+      case 'system':
+        this.ui.addSystem(String(msg.text));
+        break;
+      case 'event':
+        this.game.onEvent?.(msg.type, msg.data, this.local);
+        break;
+    }
+  }
+
+  _disconnected(reason) {
+    if (this.destroyed) return;
+    this.destroy();
+    this.ui.onDisconnected(reason);
+  }
+
+  // ---------- Shared ----------
+
+  get renderState() {
+    if (this.isHost) return this.state;
+    const { prev, curr } = this;
+    if (!prev || !this.game.interpolate) return curr.state;
+    const alpha = Math.min(1, (performance.now() - curr.at) / this.tickMs);
+    return this.game.interpolate(prev.state, curr.state, alpha);
+  }
+
+  sendAction(name, payload) {
+    if (this.isHost) this._applyAction(this.myId, name, payload);
+    else this.net.sendToHost({ t: 'action', name, payload });
+  }
+
+  sendChat(text) {
+    if (this.isHost) this._chat(this.myId, text);
+    else this.net.sendToHost({ t: 'chat', text: String(text).slice(0, MAX_CHAT) });
+  }
+
+  _pollInput() {
+    const input = this.game.readInput?.({ keys: this.keys, pointer: this.pointer }) ?? {};
+    const json = JSON.stringify(input);
+    if (json === this.lastInputJson) return;
+    this.lastInputJson = json;
+    if (this.isHost) this.roster.get(this.myId).input = input;
+    else this.net.sendToHost({ t: 'input', input });
+  }
+
+  // The world size is the minimum display size; the canvas grows (keeping its aspect ratio)
+  // to fill its container, and the backing store matches so it stays sharp.
+  _fit = () => {
+    const { width: ww, height: wh } = this.config.world;
+    const box = this.canvas.parentElement;
+    let k = 1;
+    if (box) {
+      const outer = (c) => {
+        const cs = getComputedStyle(c);
+        return c.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+      };
+      const others = [...box.children].filter((c) => c !== this.canvas).reduce((h, c) => h + outer(c), 0);
+      k = Math.max(isTouchScreen() ? 0.25 : 1, Math.min(box.clientWidth / ww, (box.clientHeight - others) / wh) || 1);
+    }
+    const cssW = Math.floor(ww * k);
+    const cssH = Math.floor(wh * k);
+    const px = k * (window.devicePixelRatio || 1);
+    this.canvas.style.width = `${cssW}px`;
+    this.canvas.style.height = `${cssH}px`;
+    this.canvas.width = Math.round(ww * px);
+    this.canvas.height = Math.round(wh * px);
+    this.scale = px;
+  };
+
+  _frame = () => {
+    if (this.destroyed) return;
+    this._pollInput();
+    this.ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    this.game.render(this.ctx, this.renderState, {
+      me: this.myId,
+      config: this.config,
+      local: this.local,
+      pointer: this.pointer,
+      keys: this.keys,
+      now: performance.now(),
+    });
+    this.raf = requestAnimationFrame(this._frame);
+  };
+
+  _bindInput() {
+    const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+    const listen = (target, type, fn) => {
+      target.addEventListener(type, fn);
+      this.unsubs.push(() => target.removeEventListener(type, fn));
+    };
+    const toWorld = (e) => {
+      const r = this.canvas.getBoundingClientRect();
+      this.pointer.x = ((e.clientX - r.left) / r.width) * this.config.world.width;
+      this.pointer.y = ((e.clientY - r.top) / r.height) * this.config.world.height;
+    };
+    const firePointer = (phase) => {
+      const result = this.game.pointerAction?.(this.pointer, { phase, keys: this.keys, local: this.local, config: this.config });
+      for (const a of [].concat(result || [])) this.sendAction(a.name, a.payload);
+    };
+    // Multi-finger swipes (e.g. 4 fingers up) are reported once to game.gestureAction({ fingers, dir }).
+    // While 2+ fingers are down, single-pointer handling is cancelled so a gesture never plays a card.
+    const touches = new Map();
+    let gesture = null;
+    const fireGesture = () => {
+      const g = gesture;
+      gesture = null;
+      if (!g || g.fingers < 2) return;
+      const pts = [...g.moves.values()];
+      const dx = pts.reduce((t, m) => t + m.dx, 0) / pts.length;
+      const dy = pts.reduce((t, m) => t + m.dy, 0) / pts.length;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
+      const dir = Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'up' : 'down') : dx < 0 ? 'left' : 'right';
+      const result = this.game.gestureAction?.({ fingers: g.fingers, dir }, { keys: this.keys, local: this.local, config: this.config });
+      for (const a of [].concat(result || [])) this.sendAction(a.name, a.payload);
+    };
+
+    listen(window, 'keydown', (e) => {
+      if (isTyping(e.target)) return;
+      if (e.code === 'Enter') {
+        this.ui.focusChat?.();
+        e.preventDefault();
+        return;
+      }
+      const action = this.game.keyActions?.[e.code];
+      if (action || /^(Arrow|Space)/.test(e.code)) e.preventDefault();
+      this.keys.add(e.code);
+      this._pollInput();
+      if (action && !e.repeat) this.sendAction(action, {});
+      if (!e.repeat && this.game.keyAction) {
+        const result = this.game.keyAction(e.code, { keys: this.keys, local: this.local, config: this.config });
+        for (const a of [].concat(result || [])) this.sendAction(a.name, a.payload);
+      }
+    });
+    listen(window, 'keyup', (e) => {
+      this.keys.delete(e.code);
+      this._pollInput();
+    });
+    listen(window, 'blur', () => {
+      this.keys.clear();
+      this._pollInput();
+    });
+    listen(this.canvas, 'contextmenu', (e) => e.preventDefault());
+    listen(this.canvas, 'pointerdown', (e) => {
+      document.activeElement?.blur?.();
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Pointer already gone (or synthetic); capture is only a nicety.
+      }
+      if (e.pointerType === 'touch') {
+        touches.set(e.pointerId, { x0: e.clientX, y0: e.clientY });
+        if (touches.size >= 2) {
+          // A second finger turns this into a gesture: cancel whatever the first finger started.
+          if (!gesture) {
+            firePointer('cancel');
+            this.pointer.down = false;
+            gesture = { fingers: 0, moves: new Map() };
+          }
+          gesture.fingers = Math.max(gesture.fingers, touches.size);
+          return;
+        }
+      }
+      toWorld(e);
+      this.pointer.type = e.pointerType;
+      this.pointer.down = true;
+      this.pointer.button = e.button;
+      this._pollInput();
+      firePointer('down');
+    });
+    listen(this.canvas, 'pointermove', (e) => {
+      const t = touches.get(e.pointerId);
+      if (t && gesture) {
+        gesture.moves.set(e.pointerId, { dx: e.clientX - t.x0, dy: e.clientY - t.y0 });
+        return;
+      }
+      toWorld(e);
+      this._pollInput();
+      if (this.pointer.down) firePointer('move');
+    });
+    const release = (e) => {
+      const wasTouch = touches.delete(e.pointerId);
+      if (gesture) {
+        if (!touches.size) fireGesture();
+        return;
+      }
+      if (!this.pointer.down) return;
+      toWorld(e);
+      this.pointer.down = false;
+      firePointer(e.type === 'pointercancel' ? 'cancel' : 'up');
+      // Fingers don't hover: park the pointer off-canvas so nothing stays highlighted after a tap.
+      if (wasTouch) this.pointer.x = this.pointer.y = -10000;
+      this._pollInput();
+    };
+    listen(this.canvas, 'pointerup', release);
+    listen(this.canvas, 'pointercancel', release);
+  }
+
+  destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    cancelAnimationFrame(this.raf);
+    clearInterval(this.interval);
+    this.worker?.terminate();
+    if (this.workerUrl) URL.revokeObjectURL(this.workerUrl);
+    this.unsubs.forEach((off) => off());
+    this.net.destroy();
+  }
+}

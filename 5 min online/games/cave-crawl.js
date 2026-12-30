@@ -1,0 +1,2386 @@
+// 5 min cave crawl: real-time co-op dungeon card game.
+// Content (cards, heroes, bosses, decks, numbers, prompts) lives in cave-crawl-data.js.
+import {
+  ASSET_DIR, RESOURCES, COLORS, HEROES, ABILITY_COST, ACTIONS, DECKS, DOOR_TYPES,
+  DOOR_CARDS, MINI_BOSSES, EVENTS, BOSSES, RULES, PROMPTS,
+} from './cave-crawl-data.js';
+
+const W = 1280;
+const H = 800;
+const SYMS = Object.keys(RESOURCES);
+const COLOR_KEYS = Object.keys(COLORS);
+const HERO = Object.fromEntries(HEROES.map((h) => [h.id, h]));
+
+// ---------- Content parsing (runs identically on every peer) ----------
+
+const SYMBOL_NAMES = {};
+for (const [code, r] of Object.entries(RESOURCES)) {
+  for (const alias of [code, r.name, `${r.name}s`]) SYMBOL_NAMES[alias.toLowerCase()] = code;
+}
+
+function parseSymbols(text) {
+  const out = [];
+  for (const part of String(text).replace(/★/g, '').split(',')) {
+    const m = part.trim().match(/^(\d+)\s+(.+)$/);
+    if (!m) continue;
+    const code = SYMBOL_NAMES[m[2].trim().toLowerCase()];
+    if (!code) throw new Error(`cave-crawl: unknown symbol "${m[2]}"`);
+    for (let i = 0; i < Number(m[1]); i++) out.push(code);
+  }
+  return out;
+}
+
+function parseLine(line) {
+  const at = line.lastIndexOf(' - ');
+  return { name: line.slice(0, at).trim(), symbols: parseSymbols(line.slice(at + 3)) };
+}
+
+// Dungeon cards are referenced in the state by their index in DUNGEON.
+const DUNGEON = [];
+const DOOR_IDS = [];
+const CHALLENGE_IDS = [];
+for (const [type, lines] of Object.entries(DOOR_CARDS)) {
+  for (const line of lines) DOOR_IDS.push(DUNGEON.push({ type, ...parseLine(line) }) - 1);
+}
+for (const line of MINI_BOSSES) CHALLENGE_IDS.push(DUNGEON.push({ type: 'miniboss', ...parseLine(line) }) - 1);
+for (const e of EVENTS) CHALLENGE_IDS.push(DUNGEON.push({ type: 'event', symbols: [], ...e }) - 1);
+const CHALLENGE_SET = new Set(CHALLENGE_IDS);
+const BOSS_LIST = BOSSES.map((b) => {
+  const boss = { ...b, type: 'boss', symbols: parseSymbols(b.symbols) };
+  boss.phases = [boss];
+  if (b.finalForm) boss.phases.push({ ...b.finalForm, type: 'boss', symbols: parseSymbols(b.finalForm.symbols) });
+  return boss;
+});
+// Boss Dungeon entries use c = -1 for the first phase, -2 for the final form.
+const bossCard = (bossIdx, c = -1) => {
+  const phases = BOSS_LIST[bossIdx].phases;
+  return phases[Math.min(-1 - c, phases.length - 1)];
+};
+
+// Player cards are referenced by their index in CARDS; copies share an index.
+const CARDS = [];
+const CARD_INDEX = {};
+const DECK_LISTS = {};
+for (const [color, counts] of Object.entries(DECKS)) {
+  const list = (DECK_LISTS[color] = []);
+  for (const [key, copies] of Object.entries(counts)) {
+    if (!(key in CARD_INDEX)) {
+      let card;
+      if (RESOURCES[key]) card = { kind: 'res', symbols: [key], color: RESOURCES[key].deck };
+      else if (key.includes('+')) card = { kind: 'res', symbols: key.split('+').map((s) => s.trim()), color };
+      else if (ACTIONS[key]) card = { kind: 'action', color, ...ACTIONS[key] };
+      const badSymbols = card?.kind === 'res' && !card.symbols.every((s) => RESOURCES[s]);
+      if (!card || badSymbols) throw new Error(`cave-crawl: unknown card "${key}"`);
+      CARD_INDEX[key] = CARDS.push({ key, ...card }) - 1;
+    }
+    for (let i = 0; i < copies; i++) list.push(CARD_INDEX[key]);
+  }
+}
+
+// ---------- Host-side helpers ----------
+
+const rand = (n) => Math.floor(Math.random() * n);
+const pick = (list) => list[rand(list.length)];
+const round1 = (n) => Math.round(n * 10) / 10;
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rand(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const activeIds = (s) => s.order.filter((id) => s.players[id] && !s.players[id].spectator);
+const heroColor = (p) => (p?.hero ? HERO[p.hero].color : null);
+const inTrade = (s, id) => !!s.trade && (s.trade.from === id || s.trade.to === id);
+const needsExtraDeck = (s) => RULES.extraDeckAtPlayers.includes(activeIds(s).length);
+const entryCard = (s, e) => (e.c < 0 ? bossCard(s.dungeon.boss, e.c) : DUNGEON[e.c]);
+const symbolList = (syms) => syms.map((c) => RESOURCES[c].name).join(', ');
+
+function addLog(s, text) {
+  s.log.push(text);
+  while (s.log.length > RULES.logLines) s.log.shift();
+}
+
+function toast(ctx, to, text) {
+  ctx.event('toast', { to, text });
+}
+
+function drawCards(p, n) {
+  for (let k = 0; k < n && p.draw.length; k++) p.hand.push(p.draw.pop());
+}
+
+// Card effects that let players draw are collected by clicking the Draw pile (see the `draw` action).
+function grantDraw(p, n) {
+  p.bonus = (p.bonus || 0) + n;
+}
+
+const drawsAllowed = (s, p) => Math.max(0, s.dungeon.handSize - p.hand.length) + (p.bonus || 0);
+
+function drawFromDiscard(p, n) {
+  for (let k = 0; k < n && p.discard.length; k++) p.hand.push(p.discard.pop());
+}
+
+// Moves hand cards (by hand index) to the discard pile and lets every browser animate it.
+function discardCards(s, id, indices, ctx) {
+  const p = s.players[id];
+  const out = indices.map((i) => p.hand[i]);
+  if (!out.length) return;
+  p.hand = p.hand.filter((_, i) => !indices.includes(i));
+  p.discard.push(...out);
+  stat(s, id).disc += out.length;
+  ctx.event('discard', { by: id, cards: out });
+}
+
+// Per-player numbers for the end-of-dungeon summary.
+function stat(s, id) {
+  const pl = s.dungeon.stats.pl;
+  return (pl[id] ||= { res: {}, act: {}, doh: 0, disc: 0, ab: 0, def: {} });
+}
+
+// Events that make players discard let each player choose which cards (see the `discard` action).
+// A full-hand discard is simply owing as many cards as are in hand (Space discards it all).
+function oweDiscard(p, n) {
+  p.oweSym = null;
+  p.owe = Math.min((p.owe || 0) + n, p.hand.length);
+}
+
+const hasSym = (c, sym) => CARDS[c].kind === 'res' && CARDS[c].symbols.includes(sym);
+// While oweSym is set, only cards with that resource count toward the discard.
+const oweMatches = (p, c) => !p.oweSym || hasSym(c, p.oweSym);
+const owedCount = (p) => p.hand.filter((c) => oweMatches(p, c)).length;
+
+// "Discard every card with <resource>": the player picks those cards themselves.
+function oweSymbolDiscard(p, sym) {
+  const n = p.hand.filter((c) => hasSym(c, sym)).length;
+  if (!n) return;
+  // Already owing a different discard: just add to it so the player isn't stuck with two rules at once.
+  if (p.owe > 0 && p.oweSym !== sym) return oweDiscard(p, n);
+  p.oweSym = sym;
+  p.owe = n;
+}
+
+function validPick(p, cards, keys, n) {
+  return Array.isArray(cards) && Array.isArray(keys) && cards.length === n && new Set(cards).size === n && cards.every((i, k) => Number.isInteger(i) && p.hand[i] === keys[k]);
+}
+
+const cardName = (c) => (CARDS[c].kind === 'res' ? symbolList(CARDS[c].symbols) : CARDS[c].name);
+const isLive = (e) => !(e.f > 0);
+
+// Wasted cards still hit the table; everyone sees a "D'oh!" over that player's hand.
+function doh(s, id, c, ctx) {
+  stat(s, id).doh++;
+  addLog(s, `D'oh! ${s.players[id].name} wasted ${cardName(c)}`);
+  ctx.event('doh', { by: id });
+}
+
+// Played cards land in a messy pile beside the open Dungeon cards (drawn underneath them).
+const PILE = { x: 975, y: 395, rx: 120, ry: 75 };
+function throwCard(s, by, c) {
+  const d = s.dungeon;
+  const spread = () => Math.random() + Math.random() - 1;
+  s.seq = (s.seq || 0) + 1;
+  d.pile.push({ id: s.seq, c, by, x: Math.round(PILE.x + spread() * PILE.rx), y: Math.round(PILE.y + spread() * PILE.ry), r: Math.round(spread() * 90) / 100 });
+  while (d.pile.length > RULES.tablePileMax) d.pile.shift();
+}
+
+function canChooseHero(s, id) {
+  const p = s.players[id];
+  return s.phase === 'heroes' && !!p && !p.spectator && p.swap === 'open' && !inTrade(s, id);
+}
+
+function extraDeckValid(s, id, color) {
+  const p = s.players[id];
+  if (!COLORS[color] || color === heroColor(p)) return false;
+  return !activeIds(s).some((o) => o !== id && (heroColor(s.players[o]) === color || s.players[o].extra === color));
+}
+
+function clearExtraConflicts(s) {
+  for (const id of activeIds(s)) {
+    const p = s.players[id];
+    if (p.extra && !extraDeckValid(s, id, p.extra)) p.extra = null;
+  }
+}
+
+function readyProblem(s, id) {
+  const p = s.players[id];
+  if (!p.hero) return 'Pick a hero first.';
+  if (p.swap === 'ask') return 'Answer the swap question first.';
+  if (inTrade(s, id)) return 'Finish the hero trade first.';
+  if (needsExtraDeck(s) && !(p.extra && extraDeckValid(s, id, p.extra))) return 'Pick an extra deck first.';
+  return null;
+}
+
+// won: true after beating a boss (players may swap heroes), false after a loss (heroes stay locked).
+function toHeroSelect(s, won) {
+  s.phase = 'heroes';
+  s.trade = null;
+  s.result = null;
+  let seats = 0;
+  for (const id of s.order) {
+    const p = s.players[id];
+    p.spectator = seats >= RULES.maxPlayers;
+    if (p.spectator) continue;
+    seats++;
+    Object.assign(p, { ready: false, hand: [], draw: [], discard: [], owe: 0, oweSym: null, bonus: 0 });
+    p.swap = !p.hero ? 'open' : won ? 'ask' : 'locked';
+  }
+  clearExtraConflicts(s);
+}
+
+function startIfReady(s) {
+  const ids = activeIds(s);
+  if (s.phase !== 'heroes' || ids.length < RULES.minPlayers || s.trade) return;
+  if (!ids.every((id) => s.players[id].ready && !readyProblem(s, id))) return;
+  setupDungeon(s);
+}
+
+function setupDungeon(s) {
+  const ids = activeIds(s);
+  const boss = BOSS_LIST[s.bossIndex];
+  const handSize = RULES.handSizes[ids.length] ?? 3;
+  const extra = needsExtraDeck(s);
+  for (const id of ids) {
+    const p = s.players[id];
+    p.draw = shuffle([...DECK_LISTS[heroColor(p)], ...(extra && p.extra ? DECK_LISTS[p.extra] : [])]);
+    p.hand = [];
+    p.discard = [];
+    p.owe = 0;
+    p.oweSym = null;
+    p.bonus = 0;
+    drawCards(p, handSize);
+  }
+  const doorCount = Math.min(DOOR_IDS.length, Math.max(1, Math.round(boss.doors * RULES.doorCountScale)));
+  const doors = shuffle([...DOOR_IDS]).slice(0, doorCount);
+  const challenges = shuffle([...CHALLENGE_IDS]).slice(0, RULES.challengesPerPlayer * ids.length);
+  s.dungeon = {
+    boss: s.bossIndex,
+    deck: shuffle([...doors, ...challenges]),
+    active: [],
+    handSize,
+    timeLeft: RULES.timeLimitSec,
+    paused: false,
+    total: doors.length + challenges.length,
+    cleared: 0,
+    toFlip: 1, // cards players may flip right now (1 normally, more after an Ambush)
+    idle: 0, // seconds a flip has been waiting
+    pile: [],
+    // t: seconds in the dungeon, stopped: seconds the timer was paused, cards: how long each Dungeon card took
+    stats: { t: 0, stopped: 0, cards: [], pl: {} },
+  };
+  s.phase = 'dungeon';
+  s.log = [];
+  addLog(s, `Entering the dungeon of ${boss.name}! Click the Dungeon pile to flip the first card.`);
+}
+
+// Flips the top Dungeon card (or reveals the boss once the deck is empty). It counts after RULES.flipDelaySec.
+function flipOne(s) {
+  const d = s.dungeon;
+  if (!d.toFlip) return false;
+  s.seq = (s.seq || 0) + 1;
+  if (d.deck.length) {
+    const c = d.deck.pop();
+    const card = DUNGEON[c];
+    const entry = { id: s.seq, c, need: [...card.symbols], f: RULES.flipDelaySec };
+    if (card.type === 'event') entry.t = RULES.eventDelaySec;
+    d.active.push(entry);
+  } else if (!d.active.length) {
+    const c = -1 - (d.bossPhase || 0);
+    const boss = bossCard(d.boss, c);
+    d.bossShown = c;
+    d.active.push({ id: s.seq, c, need: [...boss.symbols], f: RULES.flipDelaySec });
+    addLog(s, d.bossPhase ? `${boss.name} rises!` : `The boss appears: ${boss.name}!`);
+  } else {
+    d.toFlip = 0;
+    return false;
+  }
+  d.toFlip--;
+  d.idle = 0;
+  closeCardTime(d);
+  d.stats.cards.push({ c: d.active[d.active.length - 1].c, at: d.stats.t });
+  return true;
+}
+
+function closeCardTime(d) {
+  const last = d.stats.cards[d.stats.cards.length - 1];
+  if (last && last.sec == null) last.sec = Math.round((d.stats.t - last.at) * 10) / 10;
+}
+
+// Removes an open card without resolving it (defeated, or an Event that was cancelled).
+function removeEntry(s, idx, ctx, how) {
+  const d = s.dungeon;
+  const [e] = d.active.splice(idx, 1);
+  const card = entryCard(s, e);
+  if (card.type !== 'event') ctx.event('shatter', { e, k: idx });
+  if (e.c < 0 && -e.c < BOSS_LIST[d.boss].phases.length) {
+    // The boss has another phase: it waits on the Dungeon pile like one extra card.
+    d.bossPhase = -e.c;
+    addLog(s, `${card.name} is defeated… but something stirs! Flip the Dungeon pile.`);
+    d.toFlip = Math.max(d.toFlip, 1);
+    return;
+  }
+  if (e.c < 0) return bossDefeated(s, ctx, how);
+  d.cleared++;
+  addLog(s, `${card.type === 'event' ? 'Cancelled' : 'Defeated'} ${card.name}${how ? ` (${how})` : ''}`);
+  if (!d.active.length) d.toFlip = Math.max(d.toFlip, 1);
+}
+
+function bossDefeated(s, ctx, how) {
+  const boss = bossCard(s.dungeon.boss, -1 - (s.dungeon.bossPhase || 0));
+  closeCardTime(s.dungeon);
+  addLog(s, `${boss.name} defeated${how ? ` (${how})` : ''}!`);
+  s.bossIndex++;
+  if (s.bossIndex >= BOSS_LIST.length) {
+    s.phase = 'won';
+    s.result = `${boss.name} is defeated. You conquered every dungeon!`;
+  } else {
+    s.phase = 'victory';
+    s.result = `${boss.name} is defeated with ${Math.ceil(s.dungeon.timeLeft)}s to spare!`;
+  }
+  ctx.event('result', { win: true });
+}
+
+function lose(s, ctx, reason) {
+  if (s.dungeon) closeCardTime(s.dungeon);
+  s.phase = 'defeat';
+  s.result = reason;
+  addLog(s, reason);
+  ctx.event('result', { win: false });
+}
+
+function findDoor(s, types) {
+  const list = s.dungeon.active;
+  const ok = (e, ts) => isLive(e) && ts.includes(entryCard(s, e).type);
+  // Events resolve on a timer, so a card that can stop one targets it first.
+  if (types.includes('event')) {
+    const ev = list.findIndex((e) => ok(e, ['event']));
+    if (ev >= 0) return ev;
+  }
+  return list.findIndex((e) => ok(e, types));
+}
+
+// Puts symbols on the first live open card that needs at least one of them.
+function contribute(s, syms, ctx, who) {
+  const d = s.dungeon;
+  for (let k = 0; k < d.active.length; k++) {
+    const e = d.active[k];
+    if (!isLive(e) || entryCard(s, e).type === 'event' || !e.need.length) continue;
+    let used = false;
+    for (const sym of syms) {
+      const j = e.need.indexOf(sym);
+      if (j >= 0) e.need.splice(j, 1), (used = true);
+    }
+    if (used) {
+      if (!e.need.length) removeEntry(s, k, ctx, who);
+      return true;
+    }
+  }
+  return false;
+}
+
+// Distinct resource types still missing on the live open cards.
+function missingSyms(s) {
+  const d = s.dungeon;
+  if (!d) return [];
+  const set = new Set();
+  for (const e of d.active) if (isLive(e) && entryCard(s, e).type !== 'event') for (const sym of e.need || []) set.add(sym);
+  return [...set];
+}
+
+// Would this effect do something useful right now? Mirrors applyEffect without changing anything.
+// `spent` is how many cards the actor loses to use it (the played card, or an ability's cost).
+function effectHelps(s, actorId, effect, spent) {
+  const P = s.players;
+  const ids = activeIds(s);
+  const pool = effect.others || effect.type === 'othersDraw' ? ids.filter((id) => id !== actorId) : ids;
+  const handOf = (id) => P[id].hand.length - (id === actorId ? spent : 0);
+  const canDraw = (id) => P[id].draw.length > 0;
+  switch (effect.type) {
+    case 'symbols':
+      return effect.symbols.some((sym) => missingSyms(s).includes(sym));
+    case 'wild':
+      return missingSyms(s).length > 0;
+    case 'defeat':
+      return findDoor(s, effect.doorTypes) >= 0;
+    case 'cancelEvent':
+      return findDoor(s, ['event']) >= 0;
+    case 'heal':
+    case 'allDrawFromDiscard':
+    case 'targetsDrawFromDiscard':
+      return pool.some((id) => P[id].discard.length > 0);
+    case 'stopTime':
+      return !!effect.allDraw && ids.some(canDraw);
+    case 'targetsDraw':
+    case 'othersDraw':
+      return pool.some(canDraw);
+    case 'selfDraw':
+      return canDraw(actorId);
+    case 'donation':
+      return ids.length > 1 && ids.some((id) => handOf(id) > 0);
+    case 'steal':
+      return ids.some((id) => id !== actorId && P[id].hand.length > 0);
+    default:
+      return false;
+  }
+}
+
+const cardHelps = (s, id, c) => (CARDS[c].kind === 'res' ? CARDS[c].symbols.some((sym) => missingSyms(s).includes(sym)) : effectHelps(s, id, CARDS[c].effect, 1));
+
+// A player still has a move if they can draw, play a card that helps, or use their ability usefully.
+function hasMove(s, id) {
+  const p = s.players[id];
+  if (p.draw.length) return true;
+  if (p.hand.some((c) => cardHelps(s, id, c))) return true;
+  return p.hand.length >= ABILITY_COST && effectHelps(s, id, HERO[p.hero].ability.effect, ABILITY_COST);
+}
+
+// Only judged while a challenge is fully revealed and waiting on the players (no flips, events or discards pending).
+function partyStuck(s) {
+  const d = s.dungeon;
+  const ids = activeIds(s);
+  if (d.toFlip > 0 || !d.active.length || !d.active.every(isLive)) return false;
+  if (d.active.some((e) => e.t != null)) return false;
+  if (ids.some((id) => s.players[id].owe > 0)) return false;
+  return ids.every((id) => !hasMove(s, id));
+}
+
+// Returns an error message, or null when the effect was applied.
+function applyEffect(s, actorId, effect, payload, ctx, source) {
+  const d = s.dungeon;
+  const P = s.players;
+  const ids = activeIds(s);
+  const actor = P[actorId];
+  const want = effect.targets || 0;
+  const targets = want ? (Array.isArray(payload.targets) ? payload.targets.slice(0, want) : []) : [];
+  if (want) {
+    if (targets.length !== want || new Set(targets).size !== want || !targets.every((t) => ids.includes(t))) return 'Pick valid target players.';
+    if (effect.others && targets.includes(actorId)) return 'You must pick another player.';
+  }
+  const T = targets.map((t) => P[t]);
+  const by = `${actor.name}: ${source}`;
+  switch (effect.type) {
+    case 'defeat': {
+      const idx = findDoor(s, effect.doorTypes);
+      if (idx < 0) return `No open ${effect.doorTypes.map((t) => DOOR_TYPES[t].label).join('/')} card to defeat.`;
+      const def = stat(s, actorId).def;
+      const type = entryCard(s, d.active[idx]).type;
+      def[type] = (def[type] || 0) + 1;
+      removeEntry(s, idx, ctx, by);
+      return null;
+    }
+    case 'cancelEvent': {
+      const idx = findDoor(s, ['event']);
+      if (idx < 0) return 'There is no Event to cancel.';
+      removeEntry(s, idx, ctx, by);
+      return null;
+    }
+    case 'heal':
+      T[0].draw.push(...shuffle(T[0].discard));
+      T[0].discard = [];
+      break;
+    case 'allDrawFromDiscard':
+      ids.forEach((id) => drawFromDiscard(P[id], effect.count));
+      break;
+    case 'stopTime':
+      d.paused = true;
+      if (effect.allDraw) ids.forEach((id) => grantDraw(P[id], effect.allDraw));
+      break;
+    case 'targetsDraw':
+      T.forEach((t) => grantDraw(t, effect.count));
+      break;
+    case 'othersDraw':
+      ids.filter((id) => id !== actorId).forEach((id) => grantDraw(P[id], effect.count));
+      break;
+    case 'selfDraw':
+      grantDraw(actor, effect.count);
+      break;
+    case 'targetsDrawFromDiscard':
+      T.forEach((t) => drawFromDiscard(t, effect.count));
+      break;
+    case 'donation':
+      T[1].hand.push(...T[0].hand);
+      T[0].hand = [];
+      break;
+    case 'steal':
+      actor.hand.push(...T[0].hand);
+      T[0].hand = [];
+      break;
+    default:
+      return 'That card has no effect here.';
+  }
+  addLog(s, `${by}${targets.length ? ` → ${T.map((t) => t.name).join(', ')}` : ''}`);
+  return null;
+}
+
+function resolveEvent(s, idx, choice, ctx) {
+  const d = s.dungeon;
+  const P = s.players;
+  const ids = activeIds(s);
+  const [e] = d.active.splice(idx, 1);
+  const card = DUNGEON[e.c];
+  const ef = card.effect;
+  d.cleared++;
+  if (card.choose === 'player' && !ids.includes(choice)) choice = pick(ids);
+  if (card.choose === 'resource' && !SYMS.includes(choice)) choice = pick(SYMS);
+  const each = (fn) => ids.forEach((id) => fn(P[id], id));
+  switch (ef.type) {
+    case 'allDiscard':
+      each((p) => oweDiscard(p, ef.count));
+      break;
+    case 'passHands': {
+      const hands = ids.map((id) => P[id].hand);
+      ids.forEach((id, i) => (P[id].hand = hands[(i - 1 + ids.length) % ids.length]));
+      break;
+    }
+    case 'allDrawThenDiscard':
+      each((p, id) => (drawCards(p, ef.count), ctx.event('draw', { by: id, n: ef.count }), oweDiscard(p, ef.count)));
+      break;
+    case 'allDraw':
+      each((p) => drawCards(p, ef.count));
+      break;
+    case 'giveAllToTarget': {
+      const all = ids.flatMap((id) => P[id].hand);
+      each((p) => (p.hand = []));
+      P[choice].hand = all;
+      break;
+    }
+    case 'discardResource':
+      each((p) => oweSymbolDiscard(p, choice));
+      break;
+    case 'allDiscardHand':
+      each((p) => oweDiscard(p, p.hand.length));
+      break;
+    case 'targetDiscardHand':
+      oweDiscard(P[choice], P[choice].hand.length);
+      break;
+  }
+  const chosen = card.choose === 'player' ? P[choice].name : card.choose === 'resource' ? RESOURCES[choice].name : '';
+  addLog(s, `Event: ${card.name}${chosen ? ` → ${chosen}` : ''}`);
+  if (ef.type === 'allDiscard' || ef.type === 'allDrawThenDiscard') addLog(s, 'Everyone: pick the cards to discard.');
+  if (ef.type === 'ambush') d.toFlip += ef.count;
+  else if (!d.active.length) d.toFlip = Math.max(d.toFlip, 1);
+}
+
+function dungeonPlayer(s, id) {
+  const p = s.players[id];
+  return s.phase === 'dungeon' && p && !p.spectator ? p : null;
+}
+
+function handIndex(p, i, c) {
+  if (Number.isInteger(i) && p.hand[i] === c) return i;
+  return p.hand.indexOf(c);
+}
+
+// ---------- Client-side drawing helpers ----------
+
+const images = {};
+function getImage(file) {
+  if (!file || typeof Image === 'undefined') return null;
+  let im = images[file];
+  if (!im) {
+    im = images[file] = new Image();
+    im.src = new URL(ASSET_DIR + file, import.meta.url).href;
+  }
+  return im.complete && im.naturalWidth ? im : null;
+}
+
+const inRect = (p, x, y, w, h) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const act = (name, payload = {}) => ({ name, payload });
+
+function rrect(g, x, y, w, h, r) {
+  g.beginPath();
+  if (g.roundRect) g.roundRect(x, y, w, h, r);
+  else g.rect(x, y, w, h);
+}
+
+function box(g, x, y, w, h, r, fill, stroke, lw = 2) {
+  rrect(g, x, y, w, h, r);
+  if (fill) (g.fillStyle = fill), g.fill();
+  if (stroke) (g.strokeStyle = stroke), (g.lineWidth = lw), g.stroke();
+}
+
+// Soft drop shadow under every card and mat; drawn first so the card covers the dark shape.
+function cardShadow(g, x, y, w, h, r = 8) {
+  const blur = clamp(Math.min(w, h) * 0.12, 4, 16);
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,.55)';
+  g.shadowBlur = blur;
+  g.shadowOffsetX = blur * 0.25;
+  g.shadowOffsetY = blur * 0.45;
+  box(g, x + 1, y + 1, w - 2, h - 2, r, '#000');
+  g.restore();
+}
+
+function font(g, size, weight = 600) {
+  g.font = `${weight} ${size}px system-ui, -apple-system, Segoe UI, sans-serif`;
+}
+
+function text(g, s, x, y, size = 14, color = '#eee', align = 'left', weight = 600, maxW) {
+  font(g, size, weight);
+  g.fillStyle = color;
+  g.textAlign = align;
+  g.textBaseline = 'middle';
+  if (maxW) g.fillText(s, x, y, maxW);
+  else g.fillText(s, x, y);
+}
+
+function wrapLines(g, s, maxW) {
+  const lines = [];
+  let line = '';
+  for (const word of String(s).split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && g.measureText(next).width > maxW) lines.push(line), (line = word);
+    else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function wrapText(g, s, x, y, maxW, size = 14, color = '#eee', align = 'center', weight = 500) {
+  font(g, size, weight);
+  const lines = wrapLines(g, s, maxW);
+  g.fillStyle = color;
+  g.textAlign = align;
+  g.textBaseline = 'middle';
+  const lh = size * 1.25;
+  lines.forEach((l, i) => g.fillText(l, x, y + i * lh));
+  return lines.length * lh;
+}
+
+function image(g, file, x, y, w, h, fallback = '#333', label = '') {
+  const im = getImage(file);
+  if (im) return g.drawImage(im, x, y, w, h);
+  box(g, x, y, w, h, 8, fallback);
+  if (label) text(g, label, x + w / 2, y + h / 2, 14, '#fff', 'center', 700);
+}
+
+function hit(L, x, y, w, h, onClick, extra = {}) {
+  L.hits.push({ x, y, w, h, onClick, ...extra });
+}
+
+function topHit(L, p) {
+  for (let i = (L.hits?.length ?? 0) - 1; i >= 0; i--) {
+    const h = L.hits[i];
+    if (h.test ? h.test(p) : inRect(p, h.x, h.y, h.w, h.h)) return h;
+  }
+  return null;
+}
+
+function button(g, view, x, y, w, h, label, onClick, { enabled = true, color = '#3565c9', size = 15 } = {}) {
+  box(g, x, y, w, h, 8, enabled ? color : '#3a3d45', 'rgba(255,255,255,.25)', 1);
+  if (enabled && inRect(view.pointer, x, y, w, h)) box(g, x, y, w, h, 8, 'rgba(255,255,255,.15)');
+  text(g, label, x + w / 2, y + h / 2 + 1, size, enabled ? '#fff' : '#8a8f99', 'center', 700);
+  if (enabled) hit(view.local, x, y, w, h, onClick);
+}
+
+// Blocks clicks on anything drawn before a modal.
+function blocker(g, L, alpha = 0.55) {
+  g.fillStyle = `rgba(0,0,0,${alpha})`;
+  g.fillRect(0, 0, W, H);
+  hit(L, 0, 0, W, H, () => null);
+}
+
+// `cardStyle` draws the chunkier dungeon-card look: dark outline, cream ring, colored disc, light icon.
+function drawSymbol(g, code, cx, cy, r, done = false, cardStyle = false) {
+  const res = RESOURCES[code];
+  const ink = cardStyle ? (code === 'RS' ? '#ffd23a' : '#fff7d6') : '#fff';
+  g.save();
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  if (cardStyle) {
+    g.fillStyle = '#24150c';
+    g.fill();
+    g.beginPath();
+    g.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
+    g.fillStyle = '#fbefd0';
+    g.fill();
+    g.beginPath();
+    g.arc(cx, cy, r * 0.74, 0, Math.PI * 2);
+    g.fillStyle = res.color;
+    g.fill();
+    g.lineWidth = Math.max(1, r * 0.06);
+    g.strokeStyle = '#24150c';
+    g.stroke();
+  } else {
+    g.fillStyle = res.color;
+    g.fill();
+    g.lineWidth = Math.max(1.5, r * 0.12);
+    g.strokeStyle = '#fff';
+    g.stroke();
+  }
+  g.translate(cx, cy);
+  g.fillStyle = g.strokeStyle = ink;
+  g.lineCap = g.lineJoin = 'round';
+  const s = r * (cardStyle ? 0.48 : 0.58);
+  g.beginPath();
+  switch (code) {
+    case 'RS':
+      g.rotate(Math.PI / 4);
+      g.lineWidth = s * 0.26;
+      g.moveTo(0, -s), g.lineTo(0, s * 0.45);
+      g.moveTo(-s * 0.42, s * 0.42), g.lineTo(s * 0.42, s * 0.42);
+      g.moveTo(0, s * 0.5), g.lineTo(0, s);
+      g.stroke();
+      break;
+    case 'GA':
+      g.rotate(Math.PI / 4);
+      g.lineWidth = s * 0.18;
+      g.moveTo(0, s), g.lineTo(0, -s * 0.5);
+      g.moveTo(-s * 0.25, s * 0.95), g.lineTo(0, s * 0.7), g.lineTo(s * 0.25, s * 0.95);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(0, -s), g.lineTo(-s * 0.32, -s * 0.42), g.lineTo(s * 0.32, -s * 0.42);
+      g.fill();
+      break;
+    case 'YS':
+      g.moveTo(0, -s);
+      g.quadraticCurveTo(s * 0.45, -s * 0.72, s * 0.85, -s * 0.78);
+      g.lineTo(s * 0.8, 0);
+      g.quadraticCurveTo(s * 0.62, s * 0.72, 0, s);
+      g.quadraticCurveTo(-s * 0.62, s * 0.72, -s * 0.8, 0);
+      g.lineTo(-s * 0.85, -s * 0.78);
+      g.quadraticCurveTo(-s * 0.45, -s * 0.72, 0, -s);
+      g.fill();
+      break;
+    case 'BS':
+      g.rect(-s * 0.6, -s * 0.6, s * 1.2, s * 1.2);
+      g.fill();
+      g.lineWidth = s * 0.12;
+      g.strokeStyle = res.color;
+      g.beginPath();
+      for (const yy of [-0.25, 0.05, 0.35]) g.moveTo(-s * 0.38, s * yy), g.lineTo(s * 0.38, s * yy);
+      g.stroke();
+      g.fillStyle = ink;
+      for (const yy of [-0.62, 0.62]) g.beginPath(), g.ellipse(0, s * yy, s * 0.8, s * 0.16, 0, 0, Math.PI * 2), g.fill();
+      break;
+    case 'PJ':
+      g.lineWidth = s * 0.22;
+      g.moveTo(-s * 0.85, s * 0.7);
+      g.quadraticCurveTo(-s * 0.1, -s * 1.2, s * 0.65, s * 0.05);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(s * 0.9, s * 0.45), g.lineTo(s * 0.25, s * 0.15), g.lineTo(s * 0.78, -s * 0.2);
+      g.fill();
+      break;
+  }
+  g.restore();
+  if (done) {
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(0,0,0,.6)';
+    g.fill();
+    text(g, '✓', cx, cy + 1, r * 1.3, '#7dff8f', 'center', 900);
+  }
+}
+
+function symbolGrid(g, symbols, done, x, y, w, r) {
+  const gap = 5;
+  const perRow = Math.max(1, Math.floor((w + gap) / (2 * r + gap)));
+  symbols.forEach((sym, i) => {
+    const row = Math.floor(i / perRow);
+    const inRow = Math.min(perRow, symbols.length - row * perRow);
+    const col = i % perRow;
+    const rowW = inRow * (2 * r + gap) - gap;
+    drawSymbol(g, sym, x + (w - rowW) / 2 + r + col * (2 * r + gap), y + r + row * (2 * r + gap), r, done[i]);
+  });
+}
+
+// Marks which of a card's symbols are already covered, given the symbols still needed.
+function doneFlags(all, need) {
+  const left = {};
+  const total = {};
+  const seen = {};
+  for (const s of need) left[s] = (left[s] || 0) + 1;
+  for (const s of all) total[s] = (total[s] || 0) + 1;
+  return all.map((s) => (seen[s] = (seen[s] || 0) + 1) <= total[s] - (left[s] || 0));
+}
+
+// Word wrap where `**phrase**` is drawn bold (event text, hero ability line).
+function richWrap(g, s, cx, y, maxW, size, color, align = 'center') {
+  const words = [];
+  String(s).split('**').forEach((part, i) => part.split(/\s+/).filter(Boolean).forEach((t) => words.push({ t, b: i % 2 === 1 })));
+  const width = (wd) => (font(g, size, wd.b ? 800 : 500), g.measureText(wd.t).width);
+  font(g, size, 500);
+  const space = g.measureText(' ').width;
+  const lines = [[]];
+  let lw = 0;
+  for (const wd of words) {
+    const ww = width(wd);
+    if (lines.at(-1).length && lw + space + ww > maxW) lines.push([]), (lw = 0);
+    lw += (lines.at(-1).length ? space : 0) + ww;
+    lines.at(-1).push({ ...wd, w: ww });
+  }
+  const lh = size * 1.3;
+  g.fillStyle = color;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  lines.forEach((ln, i) => {
+    let x = align === 'left' ? cx : cx - (ln.reduce((a, wd) => a + wd.w, 0) + space * (ln.length - 1)) / 2;
+    for (const wd of ln) font(g, size, wd.b ? 800 : 500), g.fillText(wd.t, x, y + i * lh), (x += wd.w + space);
+  });
+  return lines.length * lh;
+}
+
+// Cream ribbon banner with notched tails; returns its bottom edge.
+function drawRibbon(g, title, x, y, w, k) {
+  font(g, 13 * k, 900);
+  const lines = wrapLines(g, title.toUpperCase(), w - 22 * k);
+  const lh = 14 * k;
+  const h = lines.length * lh + 10 * k;
+  const tail = 10 * k;
+  g.fillStyle = '#c9b48a';
+  for (const side of [-1, 1]) {
+    const ex = side < 0 ? x - tail * 0.6 : x + w + tail * 0.6;
+    const ix = side < 0 ? x + tail : x + w - tail;
+    g.beginPath();
+    g.moveTo(ix, y + 5 * k), g.lineTo(ex, y + 5 * k), g.lineTo(ex + side * -tail * 0.7, y + 5 * k + h / 2), g.lineTo(ex, y + 5 * k + h), g.lineTo(ix, y + 5 * k + h);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = '#3b2412';
+    g.lineWidth = 1.5 * k;
+    g.stroke();
+  }
+  box(g, x, y, w, h, 3 * k, '#fbf0d2', '#3b2412', 1.8 * k);
+  g.fillStyle = '#4a2a12';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  font(g, 13 * k, 900);
+  lines.forEach((l, i) => g.fillText(l, x + w / 2, y + 5 * k + lh / 2 + i * lh + 1));
+  return y + h;
+}
+
+function drawDungeonCard(g, card, entry, x, y, w, h) {
+  const t = DOOR_TYPES[card.type];
+  const k = Math.min(w / 158, h / 246);
+  const b = 5 * k;
+  cardShadow(g, x, y, w, h, 12 * k);
+  box(g, x, y, w, h, 12 * k, '#0d0d0d');
+  g.save();
+  rrect(g, x + b, y + b, w - 2 * b, h - 2 * b, 8 * k);
+  g.clip();
+  const grad = g.createLinearGradient(x, y, x + w, y + h);
+  grad.addColorStop(0, t.gradient[0]);
+  grad.addColorStop(1, t.gradient[1]);
+  g.fillStyle = grad;
+  g.fillRect(x, y, w, h);
+
+  const stripH = 28 * k;
+  const sy = y + h - b - stripH;
+  if (card.type === 'event') {
+    const py = y + h * 0.5;
+    g.fillStyle = '#fdfaf2';
+    g.fillRect(x, py, w, y + h - py);
+    g.strokeStyle = 'rgba(0,0,0,.25)';
+    g.lineWidth = 1;
+    g.beginPath(), g.moveTo(x, py), g.lineTo(x + w, py), g.stroke();
+    richWrap(g, card.text, x + w / 2, py + 14 * k, w - 22 * k, 11.5 * k, '#1d1d1d');
+  }
+
+  // Torn-paper strip at the bottom with the card type.
+  g.beginPath();
+  g.moveTo(x, sy + 3 * k);
+  for (let i = 0, n = 14; i <= n; i++) g.lineTo(x + (w * i) / n, sy + (i % 2 ? -2 : 3) * k + ((i * 7) % 3) * k);
+  g.lineTo(x + w, y + h), g.lineTo(x, y + h), g.closePath();
+  g.fillStyle = '#fdfaf2';
+  g.fill();
+  text(g, `${t.icon} ${t.label.toUpperCase()}`, x + w / 2, sy + stripH / 2 + 2 * k, 13 * k, '#1b1b1b', 'center', 900);
+  g.restore();
+  box(g, x + b, y + b, w - 2 * b, h - 2 * b, 8 * k, null, 'rgba(0,0,0,.55)', 1.5 * k);
+
+  const rb = drawRibbon(g, card.name, x + 16 * k, y + 12 * k, w - 32 * k, k);
+  if (card.type === 'event') {
+    if (entry?.t != null) {
+      const cy = (rb + y + h * 0.5) / 2;
+      box(g, x + w / 2 - 52 * k, cy - 12 * k, 104 * k, 24 * k, 12 * k, 'rgba(0,0,0,.55)');
+      text(g, `Resolves in ${Math.ceil(entry.t)}s`, x + w / 2, cy + 1, 12 * k, '#fff', 'center', 800);
+    }
+    return;
+  }
+  const syms = card.symbols;
+  const flags = entry ? doneFlags(syms, entry.need) : syms.map(() => false);
+  const perRow = syms.length > 6 ? 4 : 3;
+  const r = (syms.length > 6 ? 16 : 21) * k;
+  const gap = 4 * k;
+  const rows = Math.ceil(syms.length / perRow);
+  syms.forEach((sym, i) => {
+    const row = Math.floor(i / perRow);
+    const inRow = Math.min(perRow, syms.length - row * perRow);
+    const col = i % perRow;
+    const rowW = inRow * (2 * r + gap) - gap;
+    const cy = sy - 6 * k - r - (rows - 1 - row) * (2 * r + gap);
+    drawSymbol(g, sym, x + (w - rowW) / 2 + r + col * (2 * r + gap), cy, r, flags[i], true);
+  });
+}
+
+function drawPlayerCard(g, card, x, y, w, h) {
+  cardShadow(g, x, y, w, h, 9);
+  if (card.kind === 'res' && card.symbols.length === 1) {
+    const im = getImage(RESOURCES[card.symbols[0]].image);
+    if (im) return g.drawImage(im, x, y, w, h);
+  }
+  const col = COLORS[card.color].hex;
+  box(g, x, y, w, h, 9, '#f6efe0', col, 5);
+  if (card.kind === 'res') {
+    const r = w * 0.26;
+    if (card.symbols.length === 1) return drawSymbol(g, card.symbols[0], x + w / 2, y + h / 2, r * 1.3);
+    text(g, 'DOUBLE', x + w / 2, y + 16, 11, col, 'center', 800);
+    drawSymbol(g, card.symbols[0], x + w / 2, y + h * 0.36, r);
+    drawSymbol(g, card.symbols[1], x + w / 2, y + h * 0.72, r);
+    return;
+  }
+  box(g, x + 5, y + 5, w - 10, 38, 6, col);
+  wrapText(g, card.name, x + w / 2, y + (card.name.length > 12 ? 16 : 24), w - 12, 12, '#fff', 'center', 800);
+  wrapText(g, card.text, x + w / 2, y + 58, w - 12, 11, '#2b1c10', 'center', 500);
+  if (card.effect.type === 'symbols') symbolGrid(g, card.effect.symbols, [], x + 6, y + h - 40, w - 12, 9);
+}
+
+function drawHeroMat(g, hero, x, y, w, h) {
+  cardShadow(g, x, y, w, h, 6);
+  image(g, hero.image, x, y, w, h, COLORS[hero.color].hex, hero.name);
+}
+
+// Seats around the table: you are always at the bottom, the next player in turn order to your left.
+function seatPositions(s, me) {
+  const ids = activeIds(s);
+  const at = ids.indexOf(me);
+  const ring = at >= 0 ? [...ids.slice(at), ...ids.slice(0, at)] : [me, ...ids];
+  const out = [];
+  for (let r = 1; r < ring.length; r++) {
+    const a = ((90 + (r * 360) / ring.length) * Math.PI) / 180;
+    out.push({ id: ring[r], x: clamp(640 + 540 * Math.cos(a), 120, 1160), y: clamp(345 + 290 * Math.sin(a), 78, 470) });
+  }
+  return out;
+}
+
+// ---------- Client-side interaction (per-browser `local` state) ----------
+
+function startTargeting(L, title, effect, finish) {
+  L.mode = { kind: 'targets', title, count: effect.targets, others: !!effect.others, picked: [], finish };
+  return null;
+}
+
+function canPick(mode, id, me) {
+  return !(mode.others && id === me) && !mode.picked.includes(id);
+}
+
+function pickTarget(L, id) {
+  const m = L.mode;
+  m.picked.push(id);
+  if (m.picked.length < m.count) return null;
+  L.mode = null;
+  return m.finish(m.picked);
+}
+
+function clickHandCard(s, L, me, i, c, button, keys) {
+  const toggle = (max) => (L.sel = L.sel.includes(i) ? L.sel.filter((k) => k !== i) : [...L.sel, i].slice(-max));
+  const picked = () => {
+    const cards = [...L.sel].sort((a, b) => a - b);
+    L.sel = [];
+    return { cards, keys: cards.map((k) => me.hand[k]) };
+  };
+  // An Event asked for a discard: every click picks a card, and the discard is sent once enough are picked.
+  if (me.owe > 0) {
+    if (!oweMatches(me, c)) return null;
+    toggle(me.owe);
+    return L.sel.length < me.owe ? null : act('discard', picked());
+  }
+  if (button === 2 || keys.has('ShiftLeft') || keys.has('ShiftRight')) {
+    toggle(ABILITY_COST);
+    return L.sel.length === ABILITY_COST ? useAbility(L, me) : null;
+  }
+  return playCard(s, L, i, c);
+}
+
+// Plays a hand card, asking for a Wild's resource or an action's targets first when needed.
+function playCard(s, L, i, c) {
+  const card = CARDS[c];
+  if (card.kind === 'action' && card.effect.type === 'wild') {
+    // Only one resource type left to beat: the Wild becomes it without asking.
+    const miss = missingSyms(s);
+    if (miss.length === 1) return act('play', { i, c, wild: miss[0] });
+    L.mode = { kind: 'wild', i, c };
+    return null;
+  }
+  if (card.kind === 'action' && card.effect.targets) {
+    return startTargeting(L, `${card.name}: ${card.text}`, card.effect, (targets) => act('play', { i, c, targets }));
+  }
+  return act('play', { i, c });
+}
+
+// Touch input acts when the finger lifts, so a multi-finger gesture can still cancel it.
+// A short tap activates whatever is under the finger (piles, buttons, mats); hand cards also support swiping.
+const TOUCH = { tapSlop: 24, swipe: 60 };
+function touchAction(pointer, phase, L) {
+  L.touchUI = true;
+  if (phase === 'down') {
+    const h = topHit(L, pointer);
+    L.touch = h ? { h, card: h.card || null, x0: pointer.x, y0: pointer.y, x: pointer.x, y: pointer.y } : null;
+    return null;
+  }
+  const t = L.touch;
+  if (!t) return null;
+  if (phase === 'move') {
+    t.x = pointer.x;
+    t.y = pointer.y;
+    return null;
+  }
+  L.touch = null;
+  if (phase !== 'up') return null;
+  const dx = pointer.x - t.x0;
+  const dy = pointer.y - t.y0;
+  // Toward the table = upward, since your hand is at the bottom of the screen.
+  if (t.h.swipe && -dy >= TOUCH.swipe && -dy > Math.abs(dx)) return t.h.swipe(pointer) ?? null;
+  if (Math.hypot(dx, dy) > TOUCH.tapSlop) return null;
+  if (t.h.tap) return t.h.tap() ?? null;
+  return t.h.onClick ? t.h.onClick(0, new Set()) ?? null : null;
+}
+
+function useAbility(L, me) {
+  const hero = HERO[me.hero];
+  const cards = [...L.sel].sort((a, b) => a - b);
+  const keys = cards.map((i) => me.hand[i]);
+  const effect = hero.ability.effect;
+  L.sel = [];
+  if (effect.targets) return startTargeting(L, `${hero.ability.name}: ${hero.ability.text}`, effect, (targets) => act('ability', { cards, keys, targets }));
+  return act('ability', { cards, keys });
+}
+
+// ---------- Card animations (each browser animates on its own clock) ----------
+
+const ANIM_MS = RULES.animSec * 1000;
+const THROW_MS = ANIM_MS;
+const ease = (t) => 1 - (1 - clamp(t, 0, 1)) ** 3;
+const lerp = (a, b, t) => a + (b - a) * t;
+const DECK = { x: 500, y: 258, w: 130, h: 210 };
+// Your hand arc: centre (x, y), arc radius R, card size, and half the widest spread of card centres.
+const HAND = { x: 640, y: 668, R: 2600, w: 100, h: 155, half: 280 };
+
+// Where a player's Draw and Discard piles sit on this screen (yours beside your hand, others' on their hero mat).
+function pileSlots(L, id) {
+  if (id === L.me) return { draw: { x: 200, y: HAND.y }, discard: { x: 1080, y: HAND.y }, scale: 1 };
+  const seat = L.seatPos?.[id] || { x: 640, y: 760 };
+  return { draw: { x: seat.x - 66, y: seat.y + 1 }, discard: { x: seat.x + 66, y: seat.y + 1 }, scale: 0.34 };
+}
+
+// A face-down stack; no count is shown. Thickness hints at how many cards are left.
+function drawDrawStack(g, p, cx, cy, scale) {
+  const w = 100 * scale;
+  const h = 155 * scale;
+  const n = p.draw.length;
+  if (!n) {
+    g.save();
+    g.setLineDash([5, 4]);
+    box(g, cx - w / 2, cy - h / 2, w, h, 6, 'rgba(0,0,0,.25)', 'rgba(255,255,255,.35)', 1.5);
+    g.restore();
+    return;
+  }
+  const col = COLORS[CARDS[p.draw[n - 1]].color];
+  const layers = Math.min(n, 5);
+  for (let i = 0; i < layers; i++) {
+    const o = (layers - 1 - i) * 0.9;
+    if (!i) cardShadow(g, cx - w / 2 + o, cy - h / 2 + o, w, h, 6);
+    box(g, cx - w / 2 + o - 0.5, cy - h / 2 + o - 0.5, w + 1, h + 1, 6, 'rgba(0,0,0,.45)');
+    image(g, col.back, cx - w / 2 + o, cy - h / 2 + o, w, h, col.hex);
+  }
+}
+
+// Each discarded card keeps a small fixed tilt (±2° at most) so the cards underneath peek out without being readable.
+const discardTilt = (i) => ((((i * 37) % 9) - 4) / 2) * (Math.PI / 180);
+
+function drawDiscardStack(g, p, cx, cy, scale) {
+  const n = p.discard.length;
+  if (!n) {
+    const w = 100 * scale;
+    const h = 155 * scale;
+    g.save();
+    g.setLineDash([5, 4]);
+    box(g, cx - w / 2, cy - h / 2, w, h, 6, 'rgba(0,0,0,.25)', 'rgba(255,255,255,.35)', 1.5);
+    g.restore();
+    return;
+  }
+  for (let i = Math.max(0, n - 5); i < n; i++) drawCardAt(g, p.discard[i], cx, cy, discardTilt(i), scale);
+}
+
+// Records when this browser first saw each table/flipped card so animations start on arrival.
+// Cards already on the table when you join are shown settled.
+function trackSeen(L, d, now) {
+  const boot = !L.seen;
+  const prev = L.seen || {};
+  const next = {};
+  for (const p of d.pile) next[p.id] = prev[p.id] ?? (boot ? 0 : now);
+  for (const e of d.active) next[e.id] = prev[e.id] ?? now - (RULES.flipDelaySec - (e.f || 0)) * 1000;
+  L.seen = next;
+}
+
+// Where a player's hand is on this screen: yours at the bottom, others on their seat.
+function handAnchor(L, id) {
+  if (id === L.me) return { x: HAND.x, y: HAND.y - 20 };
+  const seat = L.seatPos?.[id];
+  return seat ? { x: seat.x, y: seat.y } : { x: 640, y: 760 };
+}
+
+function drawCardAt(g, c, x, y, r, scale, alpha = 1) {
+  g.save();
+  g.globalAlpha = alpha;
+  g.translate(x, y);
+  g.rotate(r);
+  g.scale(scale, scale);
+  drawPlayerCard(g, CARDS[c], -50, -77.5, 100, 155);
+  g.restore();
+}
+
+// The messy pile of played cards. Settled cards go under the Dungeon cards, flying ones over everything.
+function drawPile(g, d, L, now, flying) {
+  for (const p of d.pile) {
+    const t = (now - (L.seen[p.id] ?? 0)) / THROW_MS;
+    if (t >= 1) {
+      if (!flying) drawCardAt(g, p.c, p.x, p.y, p.r, 0.72);
+      continue;
+    }
+    if (!flying) continue;
+    const from = p.by === L.me && L.lastPlay && now - L.lastPlay.at < 1500 ? L.lastPlay : handAnchor(L, p.by);
+    const k = ease(t);
+    drawCardAt(g, p.c, lerp(from.x, p.x, k), lerp(from.y, p.y, k) - Math.sin(Math.PI * k) * 70, p.r + (1 - k) * 5, 0.72 + (1 - k) * 0.35);
+  }
+}
+
+function dungeonBack(c) {
+  return c >= 0 && CHALLENGE_SET.has(c) ? 'card-background-challenge.png' : 'card-background-door.png';
+}
+
+// Flip: the card leaves the Dungeon pile face down, turns over mid-way and lands in its slot.
+function drawFlipping(g, s, e, t, x, y, w, h) {
+  const k = ease(t);
+  const fw = lerp(DECK.w, w, k);
+  const fh = lerp(DECK.h, h, k);
+  g.save();
+  g.translate(lerp(DECK.x, x, k) + fw / 2, lerp(DECK.y, y, k) + fh / 2 - Math.sin(Math.PI * k) * 30);
+  g.scale(Math.max(0.02, Math.abs(Math.cos(Math.PI * t))), 1);
+  if (t < 0.5) {
+    cardShadow(g, -fw / 2, -fh / 2, fw, fh, 8);
+    image(g, dungeonBack(e.c), -fw / 2, -fh / 2, fw, fh, '#4a2d18');
+  } else drawDungeonCard(g, entryCard(s, e), e, -fw / 2, -fh / 2, fw, fh);
+  g.restore();
+}
+
+// Highlights the Dungeon pile while a flip is due; after RULES.flipNagSec it shakes and glows harder.
+function drawDeck(g, s, view) {
+  const L = view.local;
+  const d = s.dungeon;
+  const now = view.now;
+  const due = s.phase === 'dungeon' && d.toFlip > 0;
+  const nag = due && d.idle >= RULES.flipNagSec;
+  const burst = nag ? Math.max(0, Math.sin(now / 180)) : 0;
+  const x = DECK.x + Math.sin(now / 25) * 5 * burst;
+  const y = DECK.y + Math.cos(now / 31) * 2 * burst;
+  if (due) {
+    const pulse = 0.5 + 0.5 * Math.sin(now / (nag ? 120 : 260));
+    g.save();
+    g.shadowColor = nag ? '#ff8c1a' : '#ffe066';
+    g.shadowBlur = nag ? 30 + 25 * pulse : 12 + 10 * pulse;
+    g.globalAlpha = nag ? 0.75 + 0.25 * pulse : 0.45 + 0.4 * pulse;
+    box(g, x - 5, y - 5, DECK.w + 10, DECK.h + 10, 12, null, nag ? '#ff8c1a' : '#ffe066', nag ? 8 : 4);
+    g.restore();
+  }
+  if (d.deck.length) {
+    g.save();
+    g.translate(x + DECK.w / 2, y + DECK.h / 2);
+    g.rotate(Math.sin(now / 40) * 0.05 * burst);
+    cardShadow(g, -DECK.w / 2, -DECK.h / 2, DECK.w, DECK.h, 8);
+    image(g, dungeonBack(d.deck[d.deck.length - 1]), -DECK.w / 2, -DECK.h / 2, DECK.w, DECK.h, '#4a2d18');
+    g.restore();
+  } else if (due) {
+    cardShadow(g, x, y, DECK.w, DECK.h, 8);
+    image(g, 'card-background-door.png', x, y, DECK.w, DECK.h, '#4a2d18');
+    box(g, x + 25, y + 85, 80, 40, 8, 'rgba(120,0,0,.85)');
+    text(g, 'BOSS', x + DECK.w / 2, y + 106, 20, '#fff', 'center', 800);
+  }
+  if (!due) return;
+  const label = d.toFlip > 1 ? `Flip ${d.toFlip} cards!` : nag ? 'Click to flip!' : 'Flip';
+  font(g, nag ? 17 : 13, 800);
+  const lw = g.measureText(label).width + 22;
+  box(g, x + DECK.w / 2 - lw / 2, y + DECK.h - 34, lw, nag ? 28 : 22, 11, nag ? '#ff8c1a' : 'rgba(0,0,0,.8)');
+  text(g, label, x + DECK.w / 2, y + DECK.h - (nag ? 20 : 23), nag ? 17 : 13, nag ? '#1a0d00' : '#ffe066', 'center', 800);
+  if (dungeonPlayer(s, view.me) && !L.mode) hit(L, DECK.x - 6, DECK.y - 6, DECK.w + 12, DECK.h + 12, () => act('flip'));
+}
+
+// Floating effects broadcast by the host: "D'oh!", discards flying to the Discard pile, and draws.
+function drawFx(g, s, view) {
+  const L = view.local;
+  const now = view.now;
+  L.fx = (L.fx || []).filter((f) => now - f.at < 2500 && s.players[f.by]);
+  for (const f of L.fx) {
+    const t = now - f.at;
+    const mine = f.by === L.me;
+    const seat = handAnchor(L, f.by);
+    if (f.type === 'doh') {
+      if (t > ANIM_MS) continue;
+      const pop = t < 160 ? lerp(0.4, 1.25, t / 160) : t < 280 ? lerp(1.25, 1, (t - 160) / 120) : 1;
+      g.save();
+      g.globalAlpha = clamp((ANIM_MS - t) / 250, 0, 1);
+      g.translate(seat.x, (mine ? 610 : seat.y - 20) - ease(t / ANIM_MS) * 50);
+      g.rotate(Math.sin(t / 70) * 0.12);
+      g.scale(pop, pop);
+      font(g, mine ? 54 : 40, 900);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineWidth = 7;
+      g.strokeStyle = '#2a0f00';
+      g.strokeText("D'oh!", 0, 0);
+      g.fillStyle = '#ffb02e';
+      g.fillText("D'oh!", 0, 0);
+      g.restore();
+    } else if (f.type === 'discard') {
+      const slot = pileSlots(L, f.by);
+      const to = slot.discard;
+      const base = s.players[f.by].discard.length - f.cards.length;
+      f.cards.forEach((c, k) => {
+        const p = (t - k * 90) / ANIM_MS;
+        if (p < 0 || p >= 1) return;
+        const from = (mine && f.from?.[k]) || { x: seat.x - 20 + k * 12, y: seat.y };
+        const e = ease(p);
+        drawCardAt(g, c, lerp(from.x, to.x, e), lerp(from.y, to.y, e) - Math.sin(Math.PI * e) * 60, lerp(0.5 - 0.15 * k, discardTilt(base + k), e), lerp(mine ? 1 : 0.5, slot.scale, e));
+      });
+    } else if (f.type === 'draw') {
+      const hero = HERO[s.players[f.by].hero];
+      if (!hero) continue;
+      const slot = pileSlots(L, f.by);
+      const from = slot.draw;
+      const to = mine ? { x: HAND.x, y: HAND.y } : seat;
+      for (let k = 0; k < (f.n || 1); k++) {
+        const p = (t - k * 90) / ANIM_MS;
+        if (p < 0 || p >= 1) continue;
+        const e = ease(p);
+        const w = 100 * lerp(slot.scale, mine ? 1 : 0.4, e);
+        g.save();
+        g.globalAlpha = p > 0.85 ? (1 - p) / 0.15 : 1;
+        g.translate(lerp(from.x, to.x + (mine ? (k - (f.n - 1) / 2) * 40 : 0), e), lerp(from.y, to.y, e) - Math.sin(Math.PI * e) * 50);
+        g.rotate((1 - e) * -0.6);
+        cardShadow(g, -w / 2, -w * 0.775, w, w * 1.55, 6);
+        image(g, COLORS[hero.color].back, -w / 2, -w * 0.775, w, w * 1.55, COLORS[hero.color].hex);
+        g.restore();
+      }
+    }
+  }
+}
+
+// Discards still flying for a player, so the pile only shows them once they land.
+function flyingDiscards(L, id, now) {
+  let n = 0;
+  for (const f of L.fx || []) if (f.type === 'discard' && f.by === id) f.cards.forEach((_, k) => (n += now - f.at - k * 90 < ANIM_MS ? 1 : 0));
+  return n;
+}
+
+function drawPlayerPiles(g, s, L, id, now) {
+  const p = s.players[id];
+  const slot = pileSlots(L, id);
+  drawDrawStack(g, p, slot.draw.x, slot.draw.y, slot.scale);
+  const hide = flyingDiscards(L, id, now);
+  drawDiscardStack(g, hide ? { discard: p.discard.slice(0, p.discard.length - hide) } : p, slot.discard.x, slot.discard.y, slot.scale);
+}
+
+// ---------- Rendering ----------
+
+function drawSeat(g, s, view, seat) {
+  const L = view.local;
+  const p = s.players[seat.id];
+  const hero = p.hero && HERO[p.hero];
+  const w = 230;
+  const h = 150;
+  const x = seat.x - w / 2;
+  const y = seat.y - h / 2;
+  const targeting = L.mode?.kind === 'targets' && canPick(L.mode, seat.id, view.me);
+  box(g, x, y, w, h, 10, 'rgba(14,17,25,.9)', targeting ? '#ffe066' : hero ? COLORS[hero.color].hex : '#555', targeting ? 4 : 2);
+  text(g, p.name, x + 10, y + 13, 14, '#fff', 'left', 700);
+  let status = '';
+  if (s.phase === 'heroes') status = inTrade(s, seat.id) ? 'Trading…' : p.ready ? 'Ready ✓' : 'Choosing…';
+  text(g, status, x + w - 10, y + 13, 12, p.ready ? '#7dff8f' : '#c9ccd4', 'right', 600);
+  if (hero) {
+    drawHeroMat(g, hero, x + 15, y + 26, 200, 100);
+    if (targeting) hit(L, x, y, w, h, () => pickTarget(L, seat.id));
+    else if (s.phase === 'heroes') hit(L, x + 15, y + 26, 200, 100, () => act('heroClick', { hero: hero.id }), { preview: hero.image });
+    else hit(L, x + 15, y + 26, 200, 100, null, { preview: hero.image });
+  } else {
+    box(g, x + 15, y + 26, 200, 100, 8, '#262a35');
+    text(g, 'No hero yet', x + w / 2, y + 76, 14, '#8a8f99', 'center', 600);
+    if (targeting) hit(L, x, y, w, h, () => pickTarget(L, seat.id));
+  }
+  let footer = '';
+  if (s.dungeon && s.phase !== 'heroes') {
+    footer = `Hand ${p.hand.length}`;
+    if (hero) drawPlayerPiles(g, s, L, seat.id, view.now);
+  } else if (s.phase === 'heroes' && needsExtraDeck(s)) footer = p.extra ? `Extra deck: ${COLORS[p.extra].name}` : 'No extra deck yet';
+  text(g, footer, x + w / 2, y + 138, 12, '#c9ccd4', 'center', 600);
+}
+
+// Hero select layout: a text holder and a mats holder centered on screen, the player list on the right.
+const HS = {
+  text: { x: 280, y: 52, w: 720, h: 118 },
+  mats: { x: 205, y: 180, w: 870, pad: 14 },
+  list: { x: 1086, y: 52, w: 184 },
+  mw: 260,
+  mh: 130,
+  off: { x: 14, y: 20 }, // how much of the bottom mat peeks out
+  gap: 10,
+  rowGap: 8,
+  perRow: 3, // 3 stacks on the top row, the rest below
+};
+// My own hero stack during hero select, and where it passes through (the hand spot) after being picked.
+const MY = { x: 170, y: 600, w: 280, h: 140, bx: 40, by: -26 };
+const MY_HAND = { ...MY, x: 640 - MY.w / 2 };
+const EXTRA = { x: 520, y: 642, w: 81, h: 129, step: 93, stagger: 110, lift: 14 };
+
+function holder(g, r) {
+  box(g, r.x, r.y, r.w, r.h, 14, 'rgba(10,14,20,.55)', 'rgba(255,224,102,.25)', 1.5);
+}
+
+// Detects heroes taken from the center since the last frame and starts their slide animation.
+function trackHeroPicks(L, s, ids, me, now) {
+  const seen = L.heroSeen;
+  const slots = L.matSlots || {};
+  L.heroSeen = {};
+  for (const id of ids) {
+    const h = s.players[id].hero;
+    L.heroSeen[id] = h;
+    if (!seen || !h || seen[id] === h) continue;
+    const color = HERO[h].color;
+    const from = slots[color];
+    // Only stacks that were on the table slide (a trade or a same-color swap does not).
+    if (!from || (seen[id] && HERO[seen[id]]?.color === color)) continue;
+    if (id === me) L.myPick = { at: now, from };
+    else (L.flyHeroes = L.flyHeroes || []).push({ id, hero: h, at: now, from });
+  }
+}
+
+function drawStackAt(g, hero, r) {
+  const other = HEROES.find((h) => h.color === hero.color && h.id !== hero.id);
+  if (other) drawHeroMat(g, other, r.x + r.bx, r.y + r.by, r.w, r.h);
+  drawHeroMat(g, hero, r.x, r.y, r.w, r.h);
+}
+
+const easeInOut = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+const mixRect = (a, b, k) => Object.fromEntries(['x', 'y', 'w', 'h', 'bx', 'by'].map((key) => [key, lerp(a[key], b[key], k)]));
+
+// My picked stack: center -> my hand spot -> left side. Returns null once it has settled.
+function myPickPose(L, now) {
+  const P = L.myPick;
+  if (!P) return null;
+  const t = now - P.at;
+  if (t >= 2 * ANIM_MS) return null;
+  return t < ANIM_MS ? mixRect(P.from, MY_HAND, easeInOut(t / ANIM_MS)) : mixRect(MY_HAND, MY, easeInOut((t - ANIM_MS) / ANIM_MS));
+}
+
+function decksStartAt(L) {
+  return L.myPick ? L.myPick.at + 2 * ANIM_MS : -Infinity;
+}
+
+function decksSettled(L, now) {
+  return now >= decksStartAt(L) + (COLOR_KEYS.length - 1) * EXTRA.stagger + ANIM_MS;
+}
+
+// Amber "?" until a hero is picked, then a hero-colored circle (a gradient to the extra deck's color when
+// the player also picked one); darkened with a green check when Ready.
+function drawPickIcon(g, p, cx, cy, r, pending, extra) {
+  const hero = !pending && p.hero && HERO[p.hero];
+  if (!hero) return text(g, '?', cx, cy + 1, r * 1.7, '#ffbf00', 'center', 900);
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  if (extra && COLORS[extra]) {
+    const grad = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    grad.addColorStop(0, COLORS[hero.color].hex);
+    grad.addColorStop(1, COLORS[extra].hex);
+    g.fillStyle = grad;
+  } else g.fillStyle = COLORS[hero.color].hex;
+  g.fill();
+  g.lineWidth = 2.5;
+  g.strokeStyle = '#000';
+  g.stroke();
+  if (!p.ready) return;
+  g.beginPath();
+  g.arc(cx, cy, r - 1, 0, Math.PI * 2);
+  g.fillStyle = 'rgba(0,0,0,.55)';
+  g.fill();
+  text(g, '✓', cx, cy + 1, r * 1.5, '#3ddc68', 'center', 900);
+}
+
+function drawPlayerList(g, s, view, ids) {
+  const L = view.local;
+  const P = s.players;
+  const r = HS.list;
+  const rowH = 44;
+  const h = 40 + ids.length * rowH;
+  holder(g, { ...r, h });
+  text(g, 'Players', r.x + r.w / 2, r.y + 20, 15, '#ffd76a', 'center', 800);
+  const canTrade = canChooseHero(s, view.me);
+  L.listPos = {};
+  ids.forEach((id, i) => {
+    const p = P[id];
+    const y = r.y + 40 + i * rowH + rowH / 2;
+    const cx = r.x + 24;
+    L.listPos[id] = { x: cx, y };
+    const flying = (L.flyHeroes || []).some((f) => f.id === id && view.now - f.at < ANIM_MS);
+    drawPickIcon(g, p, cx, y, 13, flying, needsExtraDeck(s) && p.extra);
+    const hero = p.hero && HERO[p.hero];
+    const status = inTrade(s, id) ? 'Trading…' : p.ready ? 'Ready' : hero && !flying ? hero.name : 'Picking a hero…';
+    text(g, id === view.me ? `${p.name} (you)` : p.name, cx + 22, y - 8, 13, '#fff', 'left', 700, r.w - 56);
+    text(g, status, cx + 22, y + 9, 11, p.ready ? '#7dff8f' : hero ? COLORS[hero.color].hex : '#c9ccd4', 'left', 600, r.w - 56);
+    if (!hero) return;
+    const tradable = canTrade && id !== view.me;
+    if (tradable && inRect(view.pointer, r.x + 4, y - rowH / 2, r.w - 8, rowH)) box(g, r.x + 4, y - rowH / 2 + 2, r.w - 8, rowH - 4, 8, null, '#ffe066', 2);
+    hit(L, r.x + 4, y - rowH / 2, r.w - 8, rowH, tradable ? () => act('heroClick', { hero: hero.id }) : null, { preview: hero.image });
+  });
+}
+
+function drawHeroSelect(g, s, view) {
+  const L = view.local;
+  const me = s.players[view.me];
+  const boss = BOSS_LIST[s.bossIndex];
+  const P = s.players;
+  const ids = activeIds(s);
+  trackHeroPicks(L, s, ids, view.me, view.now);
+
+  const T = HS.text;
+  holder(g, T);
+  text(g, `Dungeon ${s.bossIndex + 1} of ${BOSS_LIST.length}: ${boss.name}`, 640, T.y + 20, 20, '#ffd76a', 'center', 800);
+  wrapText(g, me?.swap === 'locked' ? 'Heroes are locked until a dungeon is completed. Press Ready to try again!' : PROMPTS.selectHero, 640, T.y + 44, T.w - 40, 15, '#e8e8e8');
+  const waiting = ids.filter((id) => !P[id].ready).map((id) => P[id].name);
+  const status = ids.length < RULES.minPlayers ? `Waiting for at least ${RULES.minPlayers} players…` : waiting.length ? `Waiting for: ${waiting.join(', ')}` : 'Starting…';
+  text(g, status, 640, T.y + 86, 14, '#c9ccd4', 'center', 600, T.w - 30);
+  const t = s.trade;
+  if (t && t.from !== view.me && t.to !== view.me) text(g, `${P[t.from].name} offered ${P[t.to].name} a hero trade…`, 640, T.y + 104, 13, '#c9ccd4', 'center');
+  else if (needsExtraDeck(s)) text(g, `With ${ids.length} player${ids.length > 1 ? 's' : ''}, everyone also picks an extra colored deck.`, 640, T.y + 104, 13, '#ffd76a', 'center');
+
+  const M = HS.mats;
+  const { mw, mh, off, gap, perRow } = HS;
+  const free = COLOR_KEYS.filter((c) => !ids.some((id) => heroColor(P[id]) === c));
+  const rows = Math.max(1, Math.ceil(free.length / perRow));
+  holder(g, { ...M, h: M.pad * 2 + rows * (mh + off.y) + (rows - 1) * HS.rowGap });
+  const clickable = canChooseHero(s, view.me);
+  L.matSlots = {};
+  // Both heroes of a color are one stacked object; clicking it picks the hero on top.
+  free.forEach((color, i) => {
+    const [top, bottom] = HEROES.filter((h) => h.color === color);
+    const row = Math.floor(i / perRow);
+    const inRow = Math.min(perRow, free.length - row * perRow);
+    const x0 = 640 - (inRow * (mw + off.x + gap) - gap) / 2;
+    const x = x0 + (i % perRow) * (mw + off.x + gap);
+    const y = M.y + M.pad + row * (mh + off.y + HS.rowGap);
+    L.matSlots[color] = { x, y, w: mw, h: mh, bx: off.x, by: off.y };
+    if (bottom) drawHeroMat(g, bottom, x + off.x, y + off.y, mw, mh);
+    drawHeroMat(g, top, x, y, mw, mh);
+    const sw = mw + (bottom ? off.x : 0);
+    const sh = mh + (bottom ? off.y : 0);
+    if (clickable && inRect(view.pointer, x, y, sw, sh)) box(g, x, y, mw, mh, 6, null, '#ffe066', 3);
+    hit(L, x, y, sw, sh, clickable ? () => act('heroClick', { hero: top.id }) : null, { preview: bottom ? [top.image, bottom.image] : top.image });
+  });
+  if (!free.length) text(g, 'All hero colors are taken.', 640, M.y + M.pad + (mh + off.y) / 2, 15, '#c9ccd4', 'center');
+
+  drawPlayerList(g, s, view, ids);
+
+  // Other players' picks slide from the center into their spot in the player list.
+  L.flyHeroes = (L.flyHeroes || []).filter((f) => view.now - f.at < ANIM_MS && HERO[f.hero]);
+  for (const f of L.flyHeroes) {
+    const to = L.listPos?.[f.id];
+    if (!to) continue;
+    const k = (view.now - f.at) / ANIM_MS;
+    const end = { x: to.x - 20, y: to.y - 10, w: 40, h: 20, bx: 2, by: 3 };
+    g.save();
+    g.globalAlpha = 1 - clamp((k - 0.75) / 0.25, 0, 1);
+    drawStackAt(g, HERO[f.hero], mixRect(f.from, end, easeInOut(k)));
+    g.restore();
+  }
+}
+
+// A defeated card breaks into 4 jagged pieces that fly apart under the other table cards, then fade out over 1 second.
+const SHATTER = { w: 158, h: 246, restMs: 0, fadeMs: 1000 };
+function shatterFrags() {
+  const { w, h } = SHATTER;
+  const j = (v, a) => v + (Math.random() * 2 - 1) * a;
+  const P = { x: j(w / 2, w * 0.12), y: j(h / 2, h * 0.12) };
+  const T = { x: j(w / 2, w * 0.2), y: 0 };
+  const R = { x: w, y: j(h / 2, h * 0.2) };
+  const Bm = { x: j(w / 2, w * 0.2), y: h };
+  const Lm = { x: 0, y: j(h / 2, h * 0.2) };
+  const polys = [
+    [{ x: 0, y: 0 }, T, P, Lm],
+    [T, { x: w, y: 0 }, R, P],
+    [P, R, { x: w, y: h }, Bm],
+    [Lm, P, Bm, { x: 0, y: h }],
+  ];
+  const dirs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  return polys.map((poly, i) => {
+    const cx = poly.reduce((a, p) => a + p.x, 0) / 4;
+    const cy = poly.reduce((a, p) => a + p.y, 0) / 4;
+    const dist = 80 + Math.random() * 60;
+    const ang = Math.atan2(dirs[i][1], dirs[i][0]) + (Math.random() - 0.5) * 0.6;
+    return { poly, cx, cy, dx: Math.cos(ang) * dist, dy: Math.sin(ang) * dist * 0.6, rot: (Math.random() - 0.5) * 1.4 };
+  });
+}
+
+function drawShatters(g, s, L, now) {
+  if (!L.shatters?.length) return;
+  const life = ANIM_MS + SHATTER.restMs + SHATTER.fadeMs;
+  L.shatters = L.shatters.filter((sh) => now - sh.at < life);
+  for (const sh of L.shatters) {
+    const card = entryCard(s, sh.e);
+    if (!card) continue;
+    const t = now - sh.at;
+    const k = clamp(t / ANIM_MS, 0, 1);
+    const e = 1 - Math.pow(1 - k, 3);
+    const alpha = 1 - clamp((t - ANIM_MS - SHATTER.restMs) / SHATTER.fadeMs, 0, 1);
+    for (const f of sh.frags) {
+      g.save();
+      g.globalAlpha = alpha;
+      g.translate(sh.x + f.cx + f.dx * e, sh.y + f.cy + f.dy * e);
+      g.rotate(f.rot * e);
+      g.translate(-f.cx, -f.cy);
+      g.beginPath();
+      f.poly.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+      g.closePath();
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,.55)';
+      g.shadowBlur = 10;
+      g.shadowOffsetX = 3;
+      g.shadowOffsetY = 5;
+      g.fillStyle = '#000';
+      g.fill();
+      g.restore();
+      g.clip();
+      drawDungeonCard(g, card, { ...sh.e, need: [] }, 0, 0, SHATTER.w, SHATTER.h);
+      g.restore();
+    }
+  }
+}
+
+function drawDungeon(g, s, view) {
+  const L = view.local;
+  const d = s.dungeon;
+  const boss = bossCard(d.boss, d.bossShown || -1);
+  text(g, `Boss #${d.boss + 1}: ${boss.name}`, 300, 200, 18, '#ffd76a', 'left', 800);
+  text(g, `Cleared ${d.cleared}`, 300, 222, 13, '#c9ccd4', 'left', 600);
+  const secs = Math.ceil(d.timeLeft);
+  const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  text(g, d.paused ? `⏸ ${clock}` : clock, 990, 205, 34, d.paused ? '#7fc8ff' : secs <= 60 ? '#ff6b5b' : '#fff', 'right', 800);
+  if (d.paused) text(g, 'Time stopped. Play a card to resume.', 990, 232, 12, '#7fc8ff', 'right', 600);
+
+  const bx = 300;
+  const by = 240;
+  const bw = 340;
+  const bh = 246;
+  // Broken cards sit below everything else, so their pieces slide under the mat, decks and played cards.
+  drawShatters(g, s, L, view.now);
+  cardShadow(g, bx, by, bw, bh, 6);
+  image(g, boss.image, bx, by, bw, bh, '#2a2a2a', boss.name);
+  drawDeck(g, s, view);
+  drawPile(g, d, L, view.now, false);
+  L.cardPos = {};
+
+  d.active.forEach((e, k) => {
+    const card = entryCard(s, e);
+    const x = 660 + k * 168;
+    const y = 240;
+    L.cardPos[e.id] = { x, y };
+    const t = (view.now - (L.seen[e.id] ?? 0)) / (RULES.flipDelaySec * 1000);
+    if (t < 1) return drawFlipping(g, s, e, t, x, y, 158, 246);
+    drawDungeonCard(g, card, e, x, y, 158, 246);
+    if (card.type !== 'event' || !isLive(e)) return;
+    const bx2 = x;
+    let yy = 494;
+    if (card.choose === 'player') {
+      // Two columns when there are many players, so the buttons stay above your hand.
+      const list = activeIds(s);
+      const cols = list.length > 3 ? 2 : 1;
+      const bw2 = cols === 2 ? 77 : 158;
+      list.forEach((id, k) => {
+        button(g, view, bx2 + (k % cols) * 81, yy + Math.floor(k / cols) * 25, bw2, 22, s.players[id].name, () => act('eventChoice', { c: e.c, choice: id }), { size: 12, color: '#8a4a17' });
+      });
+    } else if (card.choose === 'resource') {
+      SYMS.forEach((sym, i) => {
+        const sx = bx2 + 4 + i * 31;
+        drawSymbol(g, sym, sx + 13, yy + 14, 13);
+        hit(L, sx, yy, 28, 28, () => act('eventChoice', { c: e.c, choice: sym }));
+      });
+    } else button(g, view, bx2, yy, 158, 28, 'Resolve now', () => act('eventChoice', { c: e.c }), { size: 13, color: '#8a4a17' });
+  });
+  drawPile(g, d, L, view.now, true);
+
+  font(g, 13, 500);
+  s.log.slice(-4).forEach((line, i) => text(g, line, 300, 500 + i * 16, 13, i === Math.min(3, s.log.length - 1) ? '#fff' : '#aab0bb', 'left', 500));
+}
+
+function drawMyArea(g, s, view) {
+  const L = view.local;
+  const me = s.players[view.me];
+  if (!me) return;
+  if (me.spectator) {
+    text(g, 'You are spectating. You will join at the next hero selection (max 5 heroes).', W / 2, 695, 18, '#c9ccd4', 'center');
+    return;
+  }
+  const hero = me.hero && HERO[me.hero];
+  const targetSelf = L.mode?.kind === 'targets' && canPick(L.mode, view.me, view.me);
+  if (s.phase === 'heroes' || !s.dungeon) {
+    const { x: mx, y: my, w: mw, h: mh } = MY;
+    if (!hero) L.myPick = null;
+    if (hero && s.phase === 'heroes') drawExtraDecks(g, s, view, me);
+    const pose = hero && myPickPose(L, view.now);
+    if (pose) {
+      L.prevHero = hero.id;
+      drawStackAt(g, hero, pose);
+    } else if (hero) {
+      drawMyHeroStack(g, s, view, me, hero, mx, my, mw, mh);
+      drawAbilityText(g, s, view, me, hero, mx, 756, 290, 'left');
+    } else {
+      box(g, mx, my, mw, mh, 8, '#262a35');
+      text(g, 'Pick a hero from the table', mx + mw / 2, my + mh / 2, 15, '#c9ccd4', 'center');
+    }
+    if (!pose) {
+      box(g, mx, my - 2, Math.min(mw, 24 + me.name.length * 9), 22, 6, 'rgba(0,0,0,.7)');
+      text(g, me.name, mx + 8, my + 9, 13, '#fff', 'left', 700);
+    }
+    if (s.phase === 'heroes') drawMyHeroSelect(g, s, view, me);
+    return;
+  }
+
+  // Dungeon layout, left to right: hero icon, Draw pile, hand (arc), Discard pile.
+  if (hero) {
+    drawHeroIcon(g, hero, ICON.x, ICON.y, ICON.r, targetSelf);
+    text(g, hero.name, ICON.x, ICON.y + ICON.r + 16, 15, COLORS[hero.color].hex, 'center', 800);
+    hit(L, ICON.x - ICON.r, ICON.y - ICON.r, ICON.r * 2, ICON.r * 2, targetSelf ? () => pickTarget(L, view.me) : null, { preview: hero.image });
+    drawAbilityText(g, s, view, me, hero, HAND.x, 766, 640, 'center');
+  }
+
+  const owe = me.owe > 0 ? me.owe : 0;
+  const canDraw = s.phase === 'dungeon' && !owe && me.draw.length > 0 && drawsAllowed(s, me) > 0;
+  const slot = pileSlots(L, view.me);
+  const sw = 100 * slot.scale;
+  const sh = 155 * slot.scale;
+  for (const p of [slot.draw, slot.discard]) {
+    g.save();
+    g.setLineDash([7, 5]);
+    box(g, p.x - sw / 2 - 6, p.y - sh / 2 - 6, sw + 12, sh + 12, 10, null, 'rgba(255,255,255,.4)', 2);
+    g.restore();
+  }
+  text(g, 'Draw', slot.draw.x, slot.draw.y + sh / 2 + 18, 12, '#c9ccd4', 'center', 700);
+  text(g, 'Discard', slot.discard.x, slot.discard.y + sh / 2 + 18, 12, '#c9ccd4', 'center', 700);
+  if (canDraw) {
+    const pulse = 0.5 + 0.5 * Math.sin(view.now / 220);
+    g.save();
+    g.shadowColor = '#7dff8f';
+    g.shadowBlur = 10 + 14 * pulse;
+    box(g, slot.draw.x - sw / 2 - 6, slot.draw.y - sh / 2 - 6, sw + 12, sh + 12, 10, null, `rgba(125,255,143,${0.5 + 0.5 * pulse})`, 4);
+    g.restore();
+  }
+  drawPlayerPiles(g, s, L, view.me, view.now);
+  if (s.phase === 'dungeon' && !L.mode) hit(L, slot.draw.x - sw / 2 - 6, slot.draw.y - sh / 2 - 6, sw + 12, sh + 12, () => act('draw'));
+
+  // Hand: cards fanned along a wide arc, overlapping slightly, as if held.
+  const n = me.hand.length;
+  const { w: cw, h: ch, R } = HAND;
+  const spacing = n > 1 ? Math.min(78, (2 * HAND.half) / (n - 1)) : 0;
+  const geo = me.hand.map((_, i) => {
+    const a = ((i - (n - 1) / 2) * spacing) / R;
+    return { a, x: HAND.x + R * Math.sin(a), y: HAND.y + R - R * Math.cos(a), sin: Math.sin(a), cos: Math.cos(a) };
+  });
+  // Point-in-card test in the card's rotated frame; `lift` extends the top so a raised card stays clickable.
+  const inCard = (p, q, lift) => {
+    const dx = p.x - q.x;
+    const dy = p.y - q.y;
+    const lx = dx * q.cos + dy * q.sin;
+    const ly = -dx * q.sin + dy * q.cos;
+    return Math.abs(lx) <= cw / 2 && ly >= -ch / 2 - lift && ly <= ch / 2;
+  };
+  // The hovered card rises above all others; it stays on top while the pointer is still over it.
+  let hover = -1;
+  const prev = L.hoverCard;
+  if (prev && me.hand[prev.i] === prev.c && geo[prev.i] && inCard(view.pointer, geo[prev.i], 24)) hover = prev.i;
+  for (let i = n - 1; i >= 0 && hover < 0; i--) {
+    if (inCard(view.pointer, geo[i], L.sel.includes(i) ? 24 : 0)) hover = i;
+  }
+  L.hoverCard = hover >= 0 ? { i: hover, c: me.hand[hover] } : null;
+  const order = me.hand.map((_, i) => i).filter((i) => i !== hover);
+  if (hover >= 0) order.push(hover);
+  L.handPos = me.hand.map(() => null);
+  order.forEach((i) => {
+    const c = me.hand[i];
+    const q = geo[i];
+    const sel = L.sel.includes(i);
+    const lift = sel ? 24 : hover === i && s.phase === 'dungeon' ? 12 : 0;
+    // A card being swiped follows the finger.
+    const drag = L.touch?.card && L.touch.card.i === i && L.touch.card.c === c ? L.touch : null;
+    const x = q.x + q.sin * lift + (drag ? drag.x - drag.x0 : 0);
+    const y = q.y - q.cos * lift + (drag ? Math.min(0, drag.y - drag.y0) : 0);
+    L.handPos[i] = { c, x, y };
+    g.save();
+    g.translate(x, y);
+    g.rotate(q.a);
+    drawPlayerCard(g, CARDS[c], -cw / 2, -ch / 2, cw, ch);
+    if (owe && !oweMatches(me, c)) box(g, -cw / 2, -ch / 2, cw, ch, 8, 'rgba(0,0,0,.55)');
+    if (sel) box(g, -cw / 2 - 2, -ch / 2 - 2, cw + 4, ch + 4, 10, null, owe ? '#ff6b5b' : '#ffe066', 4);
+    g.restore();
+    if (s.phase === 'dungeon' && !L.mode) {
+      hit(
+        L,
+        q.x - cw / 2,
+        q.y - ch / 2 - 24,
+        cw,
+        ch + 24,
+        (btn, keys) => {
+          L.lastPlay = { x, y, at: view.now };
+          return clickHandCard(s, L, me, i, c, btn, keys);
+        },
+        {
+          test: (p) => inCard(p, q, 24),
+          card: { i, c },
+          // Touch: a tap flags the card for discarding (or pays an owed discard), a swipe toward the table plays it.
+          tap: () => clickHandCard(s, L, me, i, c, 2, new Set()),
+          swipe: (p) => {
+            L.lastPlay = { x: p.x, y: p.y, at: performance.now() };
+            L.sel = [];
+            return playCard(s, L, i, c);
+          },
+        },
+      );
+    }
+  });
+  if (!n) text(g, 'No cards in hand', HAND.x, HAND.y, 16, '#8a8f99', 'center');
+  if (s.phase !== 'dungeon') return;
+
+  // Space discards the whole hand, but only when that is owed or exactly pays for the hero ability.
+  const all = me.hand.map((_, i) => i);
+  if (!L.mode && n && owe >= n) L.onSpace = () => act('discard', { cards: all, keys: me.hand.slice() });
+  else if (!L.mode && hero && !owe && n === ABILITY_COST) {
+    L.onSpace = () => {
+      L.sel = all;
+      return useAbility(L, me);
+    };
+  }
+  const ty = HAND.y - ch / 2 - 16;
+  const spaceHint = L.touchUI ? 'swipe up with 4 fingers' : 'press Space';
+  if (owe) {
+    const what = me.oweSym ? `your ${RESOURCES[me.oweSym].name} card${owe > 1 ? 's' : ''}` : owe >= n ? 'your whole hand' : `${owe} card${owe > 1 ? 's' : ''}`;
+    const msg = `Discard ${what}: ${L.touchUI ? 'tap' : 'click'} ${owe > 1 ? 'them' : 'it'} to throw away (${L.sel.length}/${owe})${L.onSpace ? ` or ${spaceHint}` : ''}`;
+    box(g, HAND.x - 290, ty - 12, 580, 24, 12, 'rgba(176,64,47,.95)');
+    text(g, msg, HAND.x, ty, 13, '#fff', 'center', 700);
+  } else {
+    const hint = L.touchUI ? 'Tap cards to discard, swipe a card up to play it. Swipe up with 4 fingers to discard your hand.' : 'Press Space to discard your hand.';
+    text(g, hint, HAND.x, ty, 13, L.onSpace ? '#ffe066' : '#6f7682', 'center', L.onSpace ? 800 : 600, 600);
+  }
+}
+
+// Round portrait cropped around the hero's face (HEROES[].face) on the hero mat.
+const ICON = { x: 70, y: 660, r: 48 };
+function drawHeroIcon(g, hero, cx, cy, r, glow) {
+  const col = COLORS[hero.color].hex;
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,.55)';
+  g.shadowBlur = 12;
+  g.shadowOffsetX = 3;
+  g.shadowOffsetY = 5;
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.fillStyle = col;
+  g.fill();
+  g.restore();
+  g.save();
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.clip();
+  const im = getImage(hero.image);
+  if (im) {
+    const [fx, fy] = hero.face || [0.5, 0.3];
+    const side = im.naturalHeight * 0.36;
+    const sx = clamp(fx * im.naturalWidth - side / 2, 0, im.naturalWidth - side);
+    const sy = clamp(fy * im.naturalHeight - side / 2, 0, im.naturalHeight - side);
+    g.drawImage(im, sx, sy, side, side, cx - r, cy - r, r * 2, r * 2);
+  }
+  g.restore();
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.lineWidth = glow ? 5 : 4;
+  g.strokeStyle = glow ? '#ffe066' : col;
+  g.stroke();
+}
+
+// "<Ability> - Discard 3 cards to: <text>." plus the selection progress.
+function drawAbilityText(g, s, view, me, hero, x, y, maxW, align) {
+  const ab = hero.ability;
+  const lh = richWrap(g, `**${ab.name}** - Discard ${ABILITY_COST} cards to: ${ab.text.replace(/\.?$/, '.')}`, x, y, maxW, 12, '#e2c4ff', align);
+  if (s.phase !== 'dungeon') return;
+  const owe = me.owe > 0 ? me.owe : 0;
+  const line = owe ? `Discard ${owe} card${owe > 1 ? 's' : ''} first.` : `Discard ${ABILITY_COST} cards to use (${view.local.sel.length}/${ABILITY_COST}).`;
+  text(g, line, x, y + lh + 2, 12, owe ? '#ff9b8f' : '#c9ccd4', align, 600);
+}
+
+// My two same-color heroes stacked: the top one is selected; clicking the peeking bottom one swaps them.
+function drawMyHeroStack(g, s, view, me, hero, mx, my, mw, mh) {
+  const L = view.local;
+  const other = HEROES.find((h) => h.color === hero.color && h.id !== hero.id);
+  const canChoose = canChooseHero(s, view.me);
+  const T = { x: mx, y: my };
+  const B = { x: mx + 40, y: my - 26 };
+  if (L.prevHero && L.prevHero !== hero.id && HERO[L.prevHero]?.color === hero.color) L.swapAt = view.now;
+  L.prevHero = hero.id;
+  const k = L.swapAt ? clamp((view.now - L.swapAt) / ANIM_MS, 0, 1) : 1;
+  const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  const arc = Math.sin(Math.PI * k);
+  const lerp = (a, b) => ({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
+  const pNew = lerp(B, T);
+  const pOld = lerp(T, B);
+  pNew.x += arc * (mw * 0.6);
+  pOld.x -= arc * 24;
+  const settled = k >= 1;
+  const overBottom = settled && inRect(view.pointer, B.x, B.y, mw, mh) && !inRect(view.pointer, T.x, T.y, mw, mh);
+  const drawNew = () => drawHeroMat(g, hero, pNew.x, pNew.y, mw, mh);
+  const drawOld = () => {
+    drawHeroMat(g, other, pOld.x, pOld.y, mw, mh);
+    if (!canChoose) box(g, pOld.x, pOld.y, mw, mh, 6, 'rgba(0,0,0,.45)');
+    else if (overBottom) box(g, B.x, B.y, mw, mh, 6, null, '#ffe066', 3);
+  };
+  if (k < 0.5) drawNew(), drawOld();
+  else drawOld(), drawNew();
+  if (settled && canChoose) text(g, 'Click to swap ⇄', B.x + mw - 6, B.y + 12, 11, '#ffe066', 'right', 800);
+  hit(L, B.x, B.y, mw, mh, canChoose ? () => act('heroClick', { hero: other.id }) : null, { preview: [other.image, hero.image] });
+  hit(L, T.x, T.y, mw, mh, null, { preview: [hero.image, other.image] });
+}
+
+// Extra decks appear only once I have a hero; after my pick they slide out from under my hero mat.
+// They can be picked only after every deck has landed.
+function drawExtraDecks(g, s, view, me) {
+  if (!needsExtraDeck(s)) return;
+  const L = view.local;
+  const t0 = decksStartAt(L);
+  if (view.now < t0) return;
+  const settled = decksSettled(L, view.now);
+  const { w: dw, h: dh } = EXTRA;
+  if (settled) text(g, 'Extra deck:', EXTRA.x, EXTRA.y - 14, 13, '#c9ccd4', 'left', 700);
+  // Hovered decks ease up by EXTRA.lift and settle back down when the mouse leaves.
+  const dt = clamp(view.now - (L.deckLiftAt ?? view.now), 0, 100);
+  L.deckLiftAt = view.now;
+  L.deckLift = L.deckLift || {};
+  COLOR_KEYS.forEach((color, i) => {
+    const k = ease((view.now - t0 - i * EXTRA.stagger) / ANIM_MS);
+    const x = lerp(MY.x + MY.w / 2 - dw / 2, EXTRA.x + i * EXTRA.step, k);
+    const by = lerp(MY.y + MY.h - dh, EXTRA.y, k);
+    // The hover area covers the base spot plus the lifted spot so the deck doesn't flicker.
+    const over = settled && inRect(view.pointer, x, by - EXTRA.lift, dw, dh + EXTRA.lift);
+    const cur = L.deckLift[color] || 0;
+    L.deckLift[color] = cur + ((over ? EXTRA.lift : 0) - cur) * Math.min(1, dt / 70);
+    const y = by - L.deckLift[color];
+    const mine = me.extra === color;
+    const ok = mine || extraDeckValid(s, view.me, color);
+    cardShadow(g, x, y, dw, dh, 7);
+    image(g, COLORS[color].back, x, y, dw, dh, COLORS[color].hex);
+    if (!settled) return;
+    if (!ok) box(g, x, y, dw, dh, 7, 'rgba(0,0,0,.65)');
+    if (mine) box(g, x - 2, y - 2, dw + 4, dh + 4, 8, null, '#ffe066', 4);
+    text(g, COLORS[color].name, x + dw / 2, by + dh + 14, 12, ok ? '#fff' : '#666', 'center');
+    if (ok && me.swap !== 'ask') hit(L, x, by - EXTRA.lift, dw, dh + EXTRA.lift, () => act('pickExtraDeck', { color }));
+  });
+}
+
+function drawMyHeroSelect(g, s, view, me) {
+  const problem = readyProblem(s, view.me);
+  button(g, view, 1060, 640, 200, 64, me.ready ? 'Ready ✓' : 'Ready', () => act('ready', { ready: !me.ready }), {
+    enabled: !problem || me.ready,
+    color: me.ready ? '#2f8a46' : '#3565c9',
+    size: 18,
+  });
+  text(g, me.ready ? 'Click again to cancel' : problem || 'Click when you are set', 1160, 722, 12, '#c9ccd4', 'center');
+}
+
+function drawModals(g, s, view) {
+  const L = view.local;
+  const me = s.players[view.me];
+  const P = s.players;
+
+  if (s.phase === 'victory' || s.phase === 'won' || s.phase === 'defeat') {
+    blocker(g, L);
+    drawSummary(g, s, view);
+    return;
+  }
+
+  if (s.phase === 'heroes' && me && !me.spectator) {
+    const t = s.trade;
+    if (t && t.to === view.me) {
+      blocker(g, L);
+      const from = P[t.from];
+      const msg = PROMPTS.tradeHero
+        .replace('{from}', from.name)
+        .replace('{fromHero}', from.hero ? HERO[from.hero].name : 'No Hero')
+        .replace('{toHero}', HERO[me.hero]?.name ?? 'No Hero');
+      box(g, 340, 270, 600, 200, 16, '#161a24', '#ffd76a', 3);
+      wrapText(g, msg, 640, 315, 540, 17, '#fff');
+      button(g, view, 420, 400, 200, 46, 'Accept trade', () => act('tradeAnswer', { accept: true }), { color: '#2f8a46' });
+      button(g, view, 660, 400, 200, 46, 'Decline', () => act('tradeAnswer', { accept: false }), { color: '#b0402f' });
+      return;
+    }
+    if (t && t.from === view.me) {
+      box(g, 390, 505, 500, 50, 10, '#161a24', '#ffd76a', 2);
+      text(g, `Waiting for ${P[t.to]?.name} to answer your trade…`, 410, 530, 14, '#fff', 'left');
+      button(g, view, 780, 515, 96, 30, 'Cancel', () => act('tradeAnswer', { accept: false }), { size: 13, color: '#b0402f' });
+    }
+    if (me.swap === 'ask') {
+      blocker(g, L, 0.45);
+      box(g, 340, 270, 600, 200, 16, '#161a24', '#ffd76a', 3);
+      wrapText(g, PROMPTS.swapHero, 640, 310, 540, 17, '#fff');
+      button(g, view, 420, 400, 200, 46, 'Yes', () => act('swapAnswer', { yes: true }), { color: '#2f8a46' });
+      button(g, view, 660, 400, 200, 46, 'No', () => act('swapAnswer', { yes: false }), { color: '#b0402f' });
+      return;
+    }
+  }
+
+  if (L.mode?.kind === 'wild') {
+    box(g, 420, 520, 440, 62, 12, '#161a24', '#ffe066', 2);
+    text(g, 'Wild counts as:', 436, 551, 14, '#fff', 'left', 700);
+    SYMS.forEach((sym, i) => {
+      const x = 556 + i * 38;
+      drawSymbol(g, sym, x + 16, 551, 16);
+      hit(L, x, 535, 32, 32, () => {
+        const { i: idx, c } = L.mode;
+        L.mode = null;
+        return act('play', { i: idx, c, wild: sym });
+      });
+    });
+    button(g, view, 760, 536, 86, 30, 'Cancel', () => (L.mode = null), { size: 13, color: '#555' });
+  } else if (L.mode?.kind === 'targets') {
+    const m = L.mode;
+    box(g, 330, 520, 620, 62, 12, '#161a24', '#ffe066', 2);
+    text(g, m.title, 346, 540, 14, '#fff', 'left', 700);
+    text(g, `Click a player (${m.picked.length + 1} of ${m.count})${m.others ? ', not yourself' : ', your own mat counts too'}`, 346, 562, 13, '#ffe066', 'left', 600);
+    button(g, view, 846, 536, 90, 30, 'Cancel', () => (L.mode = null), { size: 13, color: '#555' });
+  }
+}
+
+function drawToasts(g, view) {
+  const L = view.local;
+  L.toasts = (L.toasts || []).filter((t) => view.now - t.at < 3000);
+  L.toasts.slice(-3).forEach((t, i, list) => {
+    const y = 160 - (list.length - 1 - i) * 30;
+    font(g, 14, 600);
+    const w = g.measureText(t.text).width + 30;
+    g.globalAlpha = Math.min(1, (3000 - (view.now - t.at)) / 400);
+    box(g, 640 - w / 2, y - 13, w, 26, 13, 'rgba(176,64,47,.95)');
+    text(g, t.text, 640, y, 14, '#fff', 'center');
+    g.globalAlpha = 1;
+  });
+}
+
+// End-of-dungeon summary built from s.dungeon.stats (captured by the host while playing).
+function drawSummary(g, s, view) {
+  const me = s.players[view.me];
+  const st = s.dungeon?.stats || { t: 0, stopped: 0, cards: [], pl: {} };
+  const name = (id) => s.players[id]?.name || 'Someone who left';
+  const fmt = (sec) => (sec >= 60 ? `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s` : `${Math.round(sec * 10) / 10}s`);
+  // Player(s) with the highest value; ties are listed together.
+  const best = (fn) => {
+    const rows = Object.keys(st.pl).map((id) => [id, fn(st.pl[id])]);
+    const max = Math.max(0, ...rows.map((r) => r[1]));
+    return max ? `${rows.filter((r) => r[1] === max).map((r) => name(r[0])).join(' & ')} (${max})` : '—';
+  };
+
+  const lost = s.phase === 'defeat';
+  const accent = lost ? '#ff6b5b' : '#ffd76a';
+  box(g, 140, 46, 1000, 712, 16, '#161a24', accent, 3);
+  text(g, s.phase === 'won' ? 'VICTORY! The dungeons are conquered!' : lost ? 'Defeat!' : 'Dungeon cleared!', 640, 80, 28, accent, 'center', 800);
+  text(g, s.result || '', 640, 112, 15, '#e8e8e8', 'center', 500);
+
+  // Left: how long each Dungeon card took.
+  text(g, 'Dungeon cards', 170, 146, 16, '#ffd76a', 'left', 800);
+  const cards = st.cards;
+  const rows = Math.max(1, cards.length <= 24 ? cards.length : Math.ceil(cards.length / 2));
+  const rh = Math.min(18, 420 / rows);
+  const size = Math.min(12, rh - 3);
+  cards.forEach((r, k) => {
+    const x = 170 + Math.floor(k / rows) * 225;
+    const y = 170 + (k % rows) * rh;
+    const card = r.c < 0 ? bossCard(s.dungeon.boss, r.c) : DUNGEON[r.c];
+    const type = r.c < 0 ? 'boss' : card.type;
+    g.fillStyle = (DOOR_TYPES[type] || DOOR_TYPES.monster).gradient[0];
+    g.fillRect(x, y - size / 2, 4, size);
+    text(g, card.name, x + 9, y, size, '#e8e8e8', 'left', 500, 160);
+    text(g, r.sec == null ? '—' : fmt(r.sec), x + 215, y, size, '#c9ccd4', 'right', 700);
+  });
+  if (!cards.length) text(g, 'No cards were flipped.', 170, 170, 12, '#8a8f99', 'left');
+  text(g, `Total time: ${fmt(st.t)}`, 170, 636, 14, '#fff', 'left', 700);
+  text(g, `Time stopped: ${fmt(st.stopped)}`, 170, 658, 14, '#7fc8ff', 'left', 700);
+  // Only cards that were actually finished count toward the average.
+  const done = cards.filter((r) => r.sec != null);
+  const avg = done.length ? fmt(done.reduce((t, r) => t + r.sec, 0) / done.length) : '—';
+  text(g, `Average resolution time: ${avg}`, 170, 680, 14, '#b6f0a8', 'left', 700);
+  if (lost && s.dungeon) {
+    const left = s.dungeon.deck.length + s.dungeon.active.filter((e) => e.c >= 0).length;
+    text(g, `Dungeon cards left: ${left} + the boss`, 170, 614, 14, '#ff9b8f', 'left', 700);
+  }
+
+  // Right: top players.
+  const rx = 640;
+  let y = 146;
+  text(g, 'Most resources played', rx, y, 16, '#ffd76a', 'left', 800);
+  y += 26;
+  for (const sym of SYMS) {
+    drawSymbol(g, sym, rx + 11, y, 10);
+    text(g, `${RESOURCES[sym].name}: ${best((p) => p.res[sym] || 0)}`, rx + 28, y, 13, '#e8e8e8', 'left', 500, 440);
+    y += 24;
+  }
+  y += 8;
+  text(g, 'Most Door cards defeated with actions & abilities', rx, y, 16, '#ffd76a', 'left', 800);
+  y += 24;
+  for (const type of Object.keys(DOOR_TYPES).filter((t) => t !== 'event' && t !== 'boss')) {
+    text(g, `${DOOR_TYPES[type].label}: ${best((p) => p.def[type] || 0)}`, rx, y, 13, '#e8e8e8', 'left', 500, 470);
+    y += 21;
+  }
+  y += 8;
+  text(g, `Most "D'oh!" moments: ${best((p) => p.doh)}`, rx, y, 15, '#ffb02e', 'left', 800, 470);
+
+  // Per-player totals.
+  y = 520;
+  const cols = [['Player', 0], ['Resources', 150], ['Actions', 225], ["D'oh!", 290], ['Discards', 345], ['Abilities', 415]];
+  cols.forEach(([h, dx]) => text(g, h, rx + dx, y, 12, '#8a8f99', 'left', 700));
+  const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+  Object.keys(st.pl).slice(0, 6).forEach((id, k) => {
+    const p = st.pl[id];
+    const yy = y + 22 + k * 20;
+    const vals = [name(id), sum(p.res), sum(p.act), p.doh, p.disc, p.ab];
+    cols.forEach(([, dx], i) => text(g, String(vals[i]), rx + dx, yy, 13, i ? '#e8e8e8' : '#fff', 'left', i ? 500 : 700, i ? 70 : 140));
+  });
+
+  const label = s.phase === 'won' ? 'Play again from Boss #1' : lost ? 'Retry this dungeon' : 'Continue to hero selection';
+  if (me && !me.spectator) button(g, view, 490, 690, 300, 46, label, () => act('continue'), { color: lost ? '#b0402f' : '#2f8a46' });
+}
+
+function drawPreview(g, view) {
+  if (view.local.mode) return;
+  const h = topHit(view.local, view.pointer);
+  if (!h?.preview) return;
+  // `preview` is one image or a list of images shown stacked.
+  const ims = [].concat(h.preview).map(getImage);
+  if (!ims.every(Boolean)) return;
+  const pw = 440;
+  const gap = 8;
+  const hs = ims.map((im) => (pw * im.naturalHeight) / im.naturalWidth);
+  const ph = hs.reduce((a, b) => a + b, 0) + gap * (ims.length - 1);
+  const x = clamp(view.pointer.x + 24, 8, W - pw - 8);
+  let y = clamp(view.pointer.y - ph - 24, 8, H - ph - 8);
+  g.shadowColor = 'rgba(0,0,0,.7)';
+  g.shadowBlur = 20;
+  ims.forEach((im, k) => {
+    g.drawImage(im, x, y, pw, hs[k]);
+    y += hs[k] + gap;
+  });
+  g.shadowBlur = 0;
+}
+
+// ---------- Game module ----------
+
+export default {
+  id: 'cave-crawl',
+  name: '5 Min Cave Crawl',
+  description: 'Co-op real-time dungeon crawl for 1-5 players: pick heroes, then play resource cards together to beat every door and the boss before the timer runs out.',
+  config: { tickRate: 10, world: { width: W, height: H } },
+
+  createInitialState() {
+    return { phase: 'heroes', bossIndex: 0, order: [], players: {}, trade: null, dungeon: null, log: [], result: null };
+  },
+
+  onPlayerJoin(s, player) {
+    const seat = s.phase === 'heroes' && activeIds(s).length < RULES.maxPlayers;
+    s.players[player.id] = { name: player.name, hero: null, spectator: !seat, ready: false, swap: 'open', extra: null, hand: [], draw: [], discard: [], owe: 0, oweSym: null, bonus: 0 };
+    s.order.push(player.id);
+  },
+
+  onPlayerLeave(s, id) {
+    if (inTrade(s, id)) s.trade = null;
+    delete s.players[id];
+    s.order = s.order.filter((o) => o !== id);
+    if (!activeIds(s).length && s.phase !== 'heroes') {
+      s.bossIndex = Math.min(s.bossIndex, BOSS_LIST.length - 1);
+      toHeroSelect(s, false);
+    }
+    if (s.phase === 'heroes') {
+      // Promote a spectator into the freed seat.
+      const waiting = s.order.find((o) => s.players[o].spectator);
+      if (waiting && activeIds(s).length < RULES.maxPlayers) Object.assign(s.players[waiting], { spectator: false, swap: 'open' });
+      clearExtraConflicts(s);
+      startIfReady(s);
+    }
+  },
+
+  tick(s, dt, _inputs, ctx) {
+    if (s.phase !== 'dungeon') return;
+    const d = s.dungeon;
+    const ids = activeIds(s);
+    for (const id of ids) {
+      const p = s.players[id];
+      p.owe = Math.min(p.owe || 0, owedCount(p));
+      if (!p.owe) p.oweSym = null;
+    }
+    if (!d.deck.length && d.active.length) d.toFlip = 0;
+    else if (!d.active.length) d.toFlip = Math.max(d.toFlip, 1);
+    d.idle = d.toFlip > 0 ? round1(d.idle + dt) : 0;
+    if (!d.paused) d.timeLeft = Math.max(0, round1(d.timeLeft - dt));
+    d.stats.t = round1(d.stats.t + dt);
+    if (d.paused) d.stats.stopped = round1(d.stats.stopped + dt);
+    for (const e of d.active) {
+      if (e.f > 0) e.f = Math.max(0, round1(e.f - dt));
+      else if (e.t != null) e.t = round1(e.t - dt);
+    }
+    const due = d.active.findIndex((e) => e.t != null && e.t <= 0);
+    if (due >= 0) resolveEvent(s, due, null, ctx);
+    if (s.phase !== 'dungeon') return;
+    if (d.timeLeft <= 0) lose(s, ctx, `Time ran out! ${bossCard(d.boss, d.bossShown || -1).name} wins this time.`);
+    else if (ids.every((id) => !s.players[id].hand.length && !s.players[id].draw.length)) lose(s, ctx, 'The party ran out of cards!');
+    else if (partyStuck(s)) lose(s, ctx, 'No one has a card or action left that can help!');
+  },
+
+  actions: {
+    heroClick(s, id, { hero }, ctx) {
+      const h = HERO[hero];
+      const p = s.players[id];
+      if (!h || !canChooseHero(s, id) || p.hero === hero) return;
+      const owner = activeIds(s).find((o) => s.players[o].hero === hero);
+      if (owner) {
+        const o = s.players[owner];
+        if (inTrade(s, owner)) return toast(ctx, id, `${o.name} is busy with another trade.`);
+        if (o.swap === 'locked') return toast(ctx, id, `${o.name}'s hero is locked until a dungeon is completed.`);
+        s.trade = { from: id, to: owner };
+        p.ready = o.ready = false;
+        return;
+      }
+      const colorOwner = activeIds(s).find((o) => o !== id && heroColor(s.players[o]) === h.color);
+      if (colorOwner) return toast(ctx, id, `${COLORS[h.color].name} is already played by ${s.players[colorOwner].name}.`);
+      p.hero = hero;
+      p.ready = false;
+      clearExtraConflicts(s);
+    },
+
+    tradeAnswer(s, id, { accept }, ctx) {
+      const t = s.trade;
+      if (!t || (id !== t.to && id !== t.from)) return;
+      s.trade = null;
+      const a = s.players[t.from];
+      const b = s.players[t.to];
+      if (!a || !b) return;
+      if (id === t.from) return toast(ctx, t.to, `${a.name} cancelled the trade.`);
+      if (!accept) return toast(ctx, t.from, `${b.name} declined the trade.`);
+      [a.hero, b.hero] = [b.hero, a.hero];
+      a.ready = b.ready = false;
+      if (!b.hero) b.swap = 'open';
+      clearExtraConflicts(s);
+      addLog(s, `${a.name} and ${b.name} traded heroes.`);
+    },
+
+    swapAnswer(s, id, { yes }) {
+      const p = s.players[id];
+      if (s.phase === 'heroes' && p?.swap === 'ask') p.swap = yes ? 'open' : 'no';
+    },
+
+    pickExtraDeck(s, id, { color }) {
+      const p = s.players[id];
+      if (s.phase !== 'heroes' || !p || p.spectator || !needsExtraDeck(s)) return;
+      if (p.extra === color) p.extra = null;
+      else if (extraDeckValid(s, id, color)) p.extra = color;
+      p.ready = false;
+    },
+
+    ready(s, id, { ready }, ctx) {
+      const p = s.players[id];
+      if (s.phase !== 'heroes' || !p || p.spectator) return;
+      if (ready) {
+        const problem = readyProblem(s, id);
+        if (problem) return toast(ctx, id, problem);
+      }
+      p.ready = !!ready;
+      startIfReady(s);
+    },
+
+    play(s, id, payload, ctx) {
+      const p = dungeonPlayer(s, id);
+      if (!p) return;
+      const i = handIndex(p, payload.i, payload.c);
+      if (i < 0) return;
+      const card = CARDS[p.hand[i]];
+      const d = s.dungeon;
+      const [c] = p.hand.splice(i, 1);
+      // Played cards stay on the table; only discarded cards reach the discard pile (and can be healed back).
+      throwCard(s, id, c);
+      // Played cards only count while an open Dungeon card has finished flipping.
+      let ok = d.active.some(isLive);
+      if (ok) {
+        const wasPaused = d.paused;
+        d.paused = false;
+        let syms = null;
+        if (card.kind === 'res') syms = card.symbols;
+        else if (card.effect.type === 'symbols') syms = card.effect.symbols;
+        else if (card.effect.type === 'wild') syms = SYMS.includes(payload.wild) ? [payload.wild] : [];
+        ok = syms ? syms.length > 0 && contribute(s, syms, ctx, p.name) : !applyEffect(s, id, card.effect, payload, ctx, card.name);
+        if (!ok) d.paused = wasPaused;
+      }
+      if (!ok) return doh(s, id, c, ctx);
+      const st = stat(s, id);
+      if (card.kind === 'res') for (const sym of card.symbols) st.res[sym] = (st.res[sym] || 0) + 1;
+      else st.act[card.name] = (st.act[card.name] || 0) + 1;
+    },
+
+    flip(s, id) {
+      if (!dungeonPlayer(s, id)) return;
+      flipOne(s);
+    },
+
+    // One click fills the hand back to the hand size, plus any draws granted by played cards.
+    draw(s, id, _payload, ctx) {
+      const p = dungeonPlayer(s, id);
+      if (!p) return;
+      if (p.owe > 0) return toast(ctx, id, `Discard ${p.owe} card${p.owe > 1 ? 's' : ''} first.`);
+      const want = drawsAllowed(s, p);
+      if (!want) return toast(ctx, id, 'Your hand is full.');
+      if (!p.draw.length) return toast(ctx, id, 'Your Draw pile is empty.');
+      const n = Math.min(want, p.draw.length);
+      drawCards(p, n);
+      p.bonus = 0;
+      ctx.event('draw', { by: id, n });
+    },
+
+    discard(s, id, { cards, keys }, ctx) {
+      const p = dungeonPlayer(s, id);
+      if (!p || !(p.owe > 0)) return;
+      if (!validPick(p, cards, keys, p.owe)) return toast(ctx, id, `Pick ${p.owe} card${p.owe > 1 ? 's' : ''} to discard.`);
+      if (!keys.every((c) => oweMatches(p, c))) return toast(ctx, id, `Discard only cards with ${RESOURCES[p.oweSym].name}.`);
+      p.owe = 0;
+      p.oweSym = null;
+      discardCards(s, id, cards, ctx);
+    },
+
+    ability(s, id, payload, ctx) {
+      const p = dungeonPlayer(s, id);
+      if (!p) return;
+      if (p.owe > 0) return toast(ctx, id, `Discard ${p.owe} card${p.owe > 1 ? 's' : ''} first.`);
+      const { cards, keys } = payload;
+      if (!validPick(p, cards, keys, ABILITY_COST)) return toast(ctx, id, `Select ${ABILITY_COST} cards in your hand first.`);
+      const hand = p.hand.slice();
+      const spent = cards.map((i) => p.hand[i]);
+      p.hand = p.hand.filter((_, i) => !cards.includes(i));
+      const hero = HERO[p.hero];
+      const err = applyEffect(s, id, hero.ability.effect, payload, ctx, hero.ability.name);
+      if (err) {
+        p.hand = hand;
+        return toast(ctx, id, err);
+      }
+      // Discarded after the effect, so a healing ability doesn't pick its own cost back up.
+      p.discard.push(...spent);
+      const st = stat(s, id);
+      st.ab++;
+      st.disc += spent.length;
+      ctx.event('discard', { by: id, cards: spent });
+    },
+
+    eventChoice(s, id, { c, choice }, ctx) {
+      if (!dungeonPlayer(s, id)) return;
+      const idx = s.dungeon.active.findIndex((e) => e.c === c && e.c >= 0 && isLive(e) && DUNGEON[e.c].type === 'event');
+      if (idx < 0) return;
+      const card = DUNGEON[c];
+      if (card.choose === 'player' && !activeIds(s).includes(choice)) return;
+      if (card.choose === 'resource' && !SYMS.includes(choice)) return;
+      resolveEvent(s, idx, choice, ctx);
+    },
+
+    continue(s, id) {
+      const p = s.players[id];
+      if (!p || p.spectator) return;
+      if (s.phase === 'won') {
+        s.bossIndex = 0;
+        toHeroSelect(s, true);
+      } else if (s.phase === 'victory') toHeroSelect(s, true);
+      else if (s.phase === 'defeat') toHeroSelect(s, false);
+    },
+  },
+
+  pointerAction(pointer, { phase, keys, local }) {
+    if (pointer.type === 'touch') return touchAction(pointer, phase, local);
+    if (phase !== 'down') return null;
+    local.touchUI = false;
+    const h = topHit(local, pointer);
+    return h?.onClick ? h.onClick(pointer.button, keys) ?? null : null;
+  },
+
+  // Tablets: swiping up with 4 fingers anywhere does what Space does.
+  gestureAction({ fingers, dir }, { local }) {
+    local.touch = null;
+    return fingers >= 4 && dir === 'up' && local.onSpace ? local.onSpace() ?? null : null;
+  },
+
+  // Space discards your whole hand when the last render allowed it (see drawMyArea).
+  keyAction(code, { local }) {
+    return code === 'Space' && local.onSpace ? local.onSpace() ?? null : null;
+  },
+
+  onEvent(type, data, local) {
+    const now = performance.now();
+    if (type === 'toast' && (!data.to || data.to === local.me)) (local.toasts ||= []).push({ text: data.text, at: now });
+    if (type === 'shatter') {
+      const pos = local.cardPos?.[data.e.id];
+      (local.shatters ||= []).push({ ...data, x: pos?.x ?? 660 + data.k * 168, y: pos?.y ?? 240, at: now, frags: shatterFrags() });
+    }
+    if (type === 'doh' || type === 'discard' || type === 'draw') {
+      const fx = { type, ...data, at: now };
+      // Your own discards start from where those cards were in your hand.
+      if (type === 'discard' && data.by === local.me && local.handPos) {
+        const used = new Set();
+        fx.from = data.cards.map((c) => {
+          const k = local.handPos.findIndex((h, i) => h.c === c && !used.has(i));
+          if (k < 0) return null;
+          used.add(k);
+          return local.handPos[k];
+        });
+      }
+      (local.fx ||= []).push(fx);
+    }
+  },
+
+  render(g, s, view) {
+    const L = view.local;
+    L.me = view.me;
+    L.hits = [];
+    L.onSpace = null;
+    L.sel ||= [];
+    const me = s.players[view.me];
+    const sig = `${s.phase}|${me ? `${me.hand.join(',')}|${me.owe || 0}` : ''}`;
+    if (sig !== L.sig) {
+      L.sig = sig;
+      L.sel = [];
+      L.mode = null;
+    }
+
+    const bg = g.createRadialGradient(W / 2, 360, 80, W / 2, 360, 760);
+    bg.addColorStop(0, '#20302a');
+    bg.addColorStop(1, '#0b0f14');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    g.beginPath();
+    g.ellipse(W / 2, 360, 610, 330, 0, 0, Math.PI * 2);
+    g.fillStyle = '#1d3a2b';
+    g.fill();
+    g.lineWidth = 14;
+    g.strokeStyle = '#4a2f1a';
+    g.stroke();
+
+    text(g, `Dungeons cleared: ${Math.min(s.bossIndex, BOSS_LIST.length)}/${BOSS_LIST.length}`, 12, 16, 13, '#c9ccd4', 'left', 600);
+    const spectators = s.order.filter((id) => s.players[id].spectator).map((id) => s.players[id].name);
+    if (spectators.length) text(g, `Spectating: ${spectators.join(', ')}`, 12, 36, 12, '#8a8f99', 'left', 500);
+
+    const seats = seatPositions(s, view.me);
+    L.seatPos = Object.fromEntries(seats.map((seat) => [seat.id, seat]));
+    if (s.phase === 'heroes') drawHeroSelect(g, s, view);
+    else if (s.dungeon) {
+      trackSeen(L, s.dungeon, view.now);
+      drawDungeon(g, s, view);
+    }
+    if (s.phase !== 'heroes') for (const seat of seats) drawSeat(g, s, view, seat);
+    drawMyArea(g, s, view);
+    drawFx(g, s, view);
+    drawModals(g, s, view);
+    drawToasts(g, view);
+    drawPreview(g, view);
+  },
+};

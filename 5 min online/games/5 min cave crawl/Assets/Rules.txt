@@ -1,0 +1,76 @@
+# What is in the Dungeon?
+    A Dungeon consists of a Boss Mat, many Door Cards, and a few Challenge Cards.
+
+- BOSS MATS: The final challenge to conquer a Dungeon!
+    * BOSS NUMBER: 1 to 5.
+    * SYMBOLS: You need these Resource Cards to defeat this boss.
+    * # OF DOOR CARDS: How many door cards are in this Dungeon. They need to be explored and resolved before the party can face the boss.
+
+- DOOR CARDS: Each door reveals something your party must defeat to continue!
+    * SYMBOLS: You need these Resource Cards to defeat this card.
+    * TYPE: This could be a Monster, Obstacle or Person. Some special cards and abilities let you defeat cards based on the Type without matching the symbols.
+
+- CHALLENGE CARDS: Challenge Cards have a horned skull on the back. There are two in each Dungeon for each player in the game.
+    * MINI-BOSSES: These have more symbols to defeat and can't be defeated using a hero’s Special Ability.
+    * EVENTS: When you flip over an Event, your team must immediately do whatever the card says. Only the Action Card CANCEL and HOLY HAND GRENADE can prevent your party from doing the Event.
+
+
+# Setting Up the Dungeon
+The following actions need to be taken:
+- Player's are spread around the table evenly. On each player's screen, they are at the bottom of the screen, so their interface needs to correctly display the other Players' positions correctly.
+- The center of the table is cleared up of any cards, boss mats and clutter to start the new dungeon set up stage.
+
+Hero Selection Stage
+- All available Hero Mats are displayed at the center of the table, where all Players can see and interact with them.
+    * If this is the first dungeon, all Hero Mats are displayed at the center of the table, until Players start picking them up.
+    * All Active players are propmted to select 1 Hero to play. Selecting a hero assigns a color to that player.
+        Prompt Message: "Select your Hero to play! Only 1 of each Hero and only 1 Hero of each color can be Played. Choose Wisely!"
+    * When a Player clicks a Hero Mat, that Hero gets assigned to them. The Hero Mat is placed at their position on the table. The secondary hero of the same color is then removed from the center and is displayed below that Player's Hero Mat, only for that Player. They can freely swap between both Hero Mats during this phase.
+    * If this stage is happening between dungeons, Players are asked if they want to swap to another hero instead. They can answer Yes or No (both options will be displayed for that Player).
+        Prompt Message: "Would you like to swap your hero? Select an unclaimed Hero Mat to swap to that hero or select another Player's Hero Mat to ask to trade with them."
+    * Clicking another Player's Hero Mat asks them if they want to swap with the triggering player. Both players are locked and cannot select another Hero Mat while this transaction is happening, nor can other Players also try swapping with the locked players.
+        Prompt Message; "Would you like to swap your hero with <Actioning Player's  Name>? You get <Actioning Player's Hero | No Hero> and you give them <Target Hero's Hero>."
+    * Only 1 of each Hero can be played at once.
+    * Selecting a Hero assignes that hero's color to the Player.
+    * Only 1 Hero of each color can be played. The secondary Hero of the same color becomes unavailable to be picked by all Players.
+    * The Player can swap between the Heroes of their assigned color.
+    * Selecting an hero of another color swaps the assigned color for that Player.
+    * Players cannot change Heroes until a dungeon is completed (after the boss is defeated), but they can select new heroes between dungeons. 
+    * All restrictions to Hero selection apply when selecting a new hero between dungeons.
+
+Dungeon Setup Stage
+- The next dungeon in the queue is setup based on the Dungeon Setup rules. If no dungeons have been defeated yet, the first boss' dungeon is set up instead.
+- Hero Selection Stage is
+
+- HEROES: The Heroes that will explore the dungeon and defeat its threats.
+    All players must select the hero they want to play.
+    
+    * HERO MAT: Each hero has a Hero Mat. A Hero Mat contains the Hero name at the top, a Draw Pile space at the left, a Discard Pile space at the right and a Hero Ability description at the bottom. The Hero Mat Background is color coded to the same color of the Hero.
+    
+    These are the Heroes and their colors: 
+    - Barbarian and Gladiator: Red
+    - Paladin and Valkyrie: Yellow
+    - Ranger and Huntress: Green
+    - Thief and Ninja: Purple
+    - Wizard and Sorceress: Blue
+
+    * HERO (COLORED) DECKS: The deck of the same color of a selected Hero's color is shuffled and placed on the "Draw Pile" space for that Hero's mat, face down.
+
+    * STARTING HAND: Draw a starting hand from your deck. The number of cards you draw depends on how  many people are playing:
+    
+    Number of Players Starting | Hand Size
+    2 players | 5 cards
+    3 players | 4 cards
+    4 players | 3 cards
+    5 players | 3 cards
+
+    When only 2 players are available, each player selects another colored deck. That deck gets shuffled and added to the player's selected Hero Mat. Each player still only plays with a single Hero Mat.
+
+- DUNGEON: The dungeons, obstacles and boss that the Heroes need to explore and defeat in order to win the game.
+    * BOSS MAT: Each dungeon has a Boss Mat. A Boss Mat contains the Boss' name at the top left, the boss number at the bottom left, a section with the Resources needed to defeat it on the right and how many Door cards its dungeon has at the bottom of the resource list.
+    The Boss Mat for the dungeon being attempted goes in the center of the table where all Players can see it. Bosses need to be defeated in numbered order, from 1 to 5. A surprise 6th boss shows up after the 5th boss has been defeated and only after all 6 bosses have been defeated that the game is won.
+    
+    * DOOR CARDS: A number of Door Cards equal to the indicated value on the bottom of the Boss Mat are randomly selected from the Door Cards list.
+    * CHALLENGE CARDs: 2 Challenge Cards per Active player in the party are selected from the Challenge Cards list.
+    
+    Shuffle and place the Door Cards and the Challenge Cards together into a single deck known as the Dungeon Deck. Then, place the Dungeon Deck on top of the Boss Mat so that they hide the boss' symbols.

@@ -1,0 +1,68 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  background: #0b0f17;
+  color: #e6e9ef;
+}
+.hidden { display: none !important; }
+.muted { color: #8a93a6; font-size: 0.9rem; }
+h1, h2, h3 { margin: 0 0 0.5rem; }
+h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: #8a93a6; margin-top: 0.75rem; }
+label { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.5rem 0; font-size: 0.9rem; }
+input, select, button {
+  font: inherit;
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid #2b3447;
+  background: #151b28;
+  color: inherit;
+}
+button { background: #3d6af2; border-color: #3d6af2; cursor: pointer; font-weight: 600; }
+button:hover { filter: brightness(1.1); }
+button:disabled { opacity: 0.5; cursor: wait; }
+button.small { padding: 0.3rem 0.6rem; font-size: 0.85rem; }
+button.danger { background: #c94848; border-color: #c94848; }
+
+.panel { max-width: 460px; margin: 6vh auto; padding: 1.5rem; }
+.card { background: #121826; border: 1px solid #222b3d; border-radius: 10px; padding: 1rem; margin: 1rem 0; }
+#lobby-status { min-height: 1.5em; color: #ffb74d; }
+
+#game { display: flex; flex-direction: column; height: 100vh; }
+header { display: flex; align-items: center; gap: 1rem; padding: 0.6rem 1rem; background: #121826; border-bottom: 1px solid #222b3d; flex-wrap: wrap; }
+header #leave-btn { margin-left: auto; }
+code { background: #1f2738; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 1rem; letter-spacing: 0.1em; }
+.badge { font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: #2b3447; }
+
+main { flex: 1; display: flex; gap: 1rem; padding: 1rem; min-height: 0; }
+/* The engine sizes the canvas: never smaller than the game world (except on touch screens), stretched to fill the stage when there is room.
+   On small desktop windows the stage scrolls instead of shrinking the canvas. */
+.stage { flex: 1; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 0; overflow: auto; }
+.stage > * { margin-inline: auto; }
+canvas { flex: none; border-radius: 8px; background: #000; outline: none; touch-action: none; }
+
+aside { width: 300px; display: flex; flex-direction: column; background: #121826; border: 1px solid #222b3d; border-radius: 10px; padding: 0.75rem; min-height: 0; }
+#player-list { list-style: none; padding: 0; margin: 0; }
+#player-list li { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 0; }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+#chat-log { flex: 1; overflow-y: auto; min-height: 150px; font-size: 0.9rem; padding: 0.25rem; background: #0e131e; border-radius: 6px; }
+#chat-log p { margin: 0.2rem 0; word-wrap: break-word; }
+#chat-log .system { color: #8a93a6; font-style: italic; }
+#chat-log .time { color: #5b6477; font-size: 0.75rem; margin-right: 0.3rem; }
+#chat-form { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
+#chat-input { flex: 1; min-width: 0; }
+
+@media (max-width: 800px) {
+  main { flex-direction: column; }
+  aside { width: 100%; height: 320px; }
+}
+
+/* Tablets: the canvas shrinks to fit (see engine _fit), so give it most of the screen. */
+@media (pointer: coarse) {
+  canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  main { gap: 0.5rem; padding: 0.5rem; }
+  .stage { overflow: hidden; }
+}
+@media (pointer: coarse) and (min-width: 801px) {
+  aside { width: 220px; }
+}

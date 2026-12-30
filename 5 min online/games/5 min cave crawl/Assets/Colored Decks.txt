@@ -1,0 +1,69 @@
+Blue Deck
+
+Red Swords - 3
+Blue Scrolls - 9
+Yellow Shields - 5
+Green Arrows - 7
+Purple Jumps - 6
+Double (Blue Scroll / Blue Scroll) - 2
+Action (Magic Bomb - 1 of each colored symbol) - 3
+Action (Fireball - Defeat a Monster card) - 4
+Action (Cancel - Skip ab Event card without resolving it) - 1
+ 
+
+Yellow Deck
+
+Red Swords - 6
+Blue Scrolls - 8
+Yellow Shields - 9
+Green Arrows - 6
+Purple Jumps - 3
+Double (Yellow Shield / Yellow Shield) - 2
+Action (Smite - Defeat a Monster card) - 1
+Action (Holy Hand Grenade - Defeat ANY Card, Mini Boss or Boss) - 1
+Action (Heal - Target player puts its discard pile on top of their draw pile) - 1
+Action (Health Potion - ALL players draw 3 cards from the discard pile) - 1
+Action (Divine Yellow Shield - Stops time and ALL players draw 1 card) - 2
+ 
+
+Red Deck
+
+Red Swords - 5
+Blue Scrolls - 3
+Yellow Shields - 7
+Green Arrows - 5
+Purple Jumps - 6
+Double (Red Sword / Red Sword) - 2
+Double (Red Sword / Green Arrow) - 2
+Double (Red Sword / Purple Jump) - 2
+Double (Red Sword / Blue Scroll) - 2
+Double (Red Sword / Yellow Shield) - 2
+Action (Enrage - Target 2 players draw 3 cards each) - 2
+Action (Mighty Leap - Defeat an Obstacle card) - 2
+ 
+
+Purple Deck
+
+Red Swords - 7
+Blue Scrolls - 6
+Yellow Shields - 5
+Green Arrows - 3
+Purple Jumps - 7
+Double (Purple Jump/Purple Jump) - 3
+Action (Sprint - Defat an Obstacle card) - 3
+Action (Backstab - Defeat a Person card) - 3
+Action (Donation - Target player gives their hand to another player of their choice and draws a new hand) - 1
+Action (Steal - Target player gives the Purple player their hand and draws a new hand) - 2
+ 
+
+Green Deck
+
+Red Swords - 4
+Blue Scrolls - 4
+Yellow Shields - 3
+Green Arrows - 9
+Purple Jumps - 7
+Double (Green Arrow / Green Arrow) - 2
+Action (Snipe - Defeat a Person card) - 1
+Action (Healing Herbs - Target player draws 4 cards from their discard pile) - 2
+Action (Wild - This card counts as the selected colored resource) - 8
