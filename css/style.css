@@ -1,0 +1,65 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  background: #0b0f17;
+  color: #e6e9ef;
+}
+.hidden { display: none !important; }
+.muted { color: #8a93a6; font-size: 0.9rem; }
+h1, h2, h3 { margin: 0 0 0.5rem; }
+h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: #8a93a6; margin-top: 0.75rem; }
+label { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.5rem 0; font-size: 0.9rem; }
+input, select, button {
+  font: inherit;
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid #2b3447;
+  background: #151b28;
+  color: inherit;
+}
+button { background: #3d6af2; border-color: #3d6af2; cursor: pointer; font-weight: 600; }
+button:hover { filter: brightness(1.1); }
+button:disabled { opacity: 0.5; cursor: wait; }
+button.small { padding: 0.3rem 0.6rem; font-size: 0.85rem; }
+button.danger { background: #c94848; border-color: #c94848; }
+
+.panel { max-width: 460px; margin: 6vh auto; padding: 1.5rem; }
+.card { background: #121826; border: 1px solid #222b3d; border-radius: 10px; padding: 1rem; margin: 1rem 0; }
+#lobby-status { min-height: 1.5em; color: #ffb74d; }
+/* Invite links: the name field pulses until the player joins. */
+input.attention { border-color: #ffb74d; animation: attention 1.2s ease-in-out infinite; }
+@keyframes attention {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(255, 183, 77, 0.9); }
+  50% { box-shadow: 0 0 0 6px rgba(255, 183, 77, 0.25); }
+}
+
+#game { display: flex; flex-direction: column; height: 100vh; }
+header { display: flex; align-items: center; gap: 1rem; padding: 0.6rem 1rem; background: #121826; border-bottom: 1px solid #222b3d; flex-wrap: wrap; }
+header #leave-btn { margin-left: auto; }
+code { background: #1f2738; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 1rem; letter-spacing: 0.1em; }
+.badge { font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: #2b3447; }
+
+main { flex: 1; display: flex; gap: 1rem; padding: 1rem; min-height: 0; }
+/* The engine sizes the canvas to fit the stage exactly (see engine _fit), shrinking on small screens and stretching on large ones. */
+.stage { flex: 1; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 0; overflow: auto; }
+.stage > * { margin-inline: auto; }
+canvas { flex: none; border-radius: 8px; background: #000; outline: none; touch-action: none; }
+
+/* Host terminal: drops down over the top of the game. */
+#terminal { position: fixed; top: 0; left: 0; right: 0; height: min(45vh, 420px); z-index: 50; display: flex; flex-direction: column; background: rgba(6, 9, 14, 0.94); border-bottom: 2px solid #3d6af2; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); font: 14px/1.45 Consolas, 'Cascadia Mono', Menlo, monospace; }
+#term-log { flex: 1; margin: 0; padding: 0.6rem 0.9rem; overflow-y: auto; white-space: pre-wrap; word-break: break-word; color: #c9d1e0; }
+#term-log .cmd { color: #ffd76a; }
+#term-log .err { color: #ff8a7a; }
+#term-form { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.9rem; border-top: 1px solid #222b3d; color: #7fc8ff; }
+#term-input { flex: 1; font: inherit; background: transparent; border: none; padding: 0.3rem 0; outline: none; color: #fff; }
+
+@media (max-width: 800px), (max-height: 600px) {
+  main { padding: 0.5rem; }
+}
+
+/* Tablets: give the canvas most of the screen. */
+@media (pointer: coarse) {
+  canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  main { gap: 0.5rem; padding: 0.5rem; }
+}
