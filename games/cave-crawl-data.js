@@ -6,10 +6,18 @@
 // Resource keys ("red") and names ("Red") both work, in any case.
 
 // Folder (relative to this file) that holds the images.
-export const ASSET_DIR = '5 min cave crawl/Assets/';
+export const ASSET_DIR = '5 min cave crawl/Assets/images/';
 
-// The 5 colored resources. `image` is the single-resource card; its top-left corner circle
-// (RESOURCE_ICON_CROP) is reused as the resource icon on Dungeon cards and in the UI.
+export const ACTION_SYMBOLS = [
+  'blink', 'burn-down', 'counter-spell', 'gem', 'gust-storm', 'heal', 'life-stream',
+  'light-shield', 'light-smite', 'magnet', 'mass-heal', 'miracle', 'mountain-black',
+  'mountain-white', 'person-black', 'person-white', 'posion', 'single-heal',
+  'soothing-breeze', 'telekinesis-small', 'telekinesis', 'warmth', 'wolf-black', 'wolf-white',
+];
+
+export const CORNER_ASSETS = ['black', 'blue', 'green', 'purple', 'red', 'yellow'];
+
+// The 5 colored resources. Resource icons are loaded from icons/resources/circles by key.
 export const RESOURCES = {
   red: { name: 'Red', color: '#d23f2c', deck: 'red', image: 'cards/resources/red-resource.png' },
   yellow: { name: 'Yellow', color: '#e2ac1f', deck: 'yellow', image: 'cards/resources/yellow-resource.png' },
@@ -34,13 +42,13 @@ export const DOUBLE_CARD_IMAGES = {
   'yellow+yellow': 'cards/resources/yellow-yellow-resource.png',
 };
 
-// Hero / deck colors. `back` is the card-back image used for that colored deck.
+// Hero / deck colors. `back` is the background image for that colored deck's cards.
 export const COLORS = {
-  red: { name: 'Red', hex: '#c8382a', back: 'card-background-red.png' },
-  yellow: { name: 'Yellow', hex: '#d9a21b', back: 'card-background-yellow.png' },
-  green: { name: 'Green', hex: '#3f9a37', back: 'card-background-green.png' },
-  purple: { name: 'Purple', hex: '#8e3aa8', back: 'card-background-purple.png' },
-  blue: { name: 'Blue', hex: '#2a7fbf', back: 'card-background-blue.png' },
+  red: { name: 'Red', hex: '#c8382a', back: 'cards/backgrounds/red.png' },
+  yellow: { name: 'Yellow', hex: '#d9a21b', back: 'cards/backgrounds/yellow.png' },
+  green: { name: 'Green', hex: '#3f9a37', back: 'cards/backgrounds/green.png' },
+  purple: { name: 'Purple', hex: '#8e3aa8', back: 'cards/backgrounds/purple.png' },
+  blue: { name: 'Blue', hex: '#2a7fbf', back: 'cards/backgrounds/blue.png' },
 };
 
 // Effects shared by action cards, hero abilities and events:
@@ -74,7 +82,7 @@ export const HEROES = [
   { id: 'blue-witch', name: 'Blue Witch', color: 'blue', image: 'mats/heroes/blue-witch-hero-mat.png', icon: 'icons/heroes/blue-witch-icon.png', ability: { name: 'Ice Bridge', text: 'Defeat an Obstacle', effect: { type: 'defeat', doorTypes: ['obstacle'] } } },
 ];
 
-// Action cards. `image` is the card art in cards/actions/ (name and text match what is printed on it).
+// Action card names and text are drawn over their deck's background.
 export const ACTIONS = {
   magicBomb: { name: 'Mana Gem', text: 'Counts as one of each resource', image: 'cards/actions/blue-action-cards-card-1.png', effect: { type: 'symbols', symbols: ['red', 'yellow', 'green', 'purple', 'blue'] } },
   fireball: { name: 'Banish', text: 'Defeat a Monster', image: 'cards/actions/blue-action-cards-card-2.png', effect: { type: 'defeat', doorTypes: ['monster'] } },
@@ -211,18 +219,18 @@ export const EVENTS = [
 ];
 
 // Bosses in the order they must be defeated (one dungeon each).
-// A boss with `finalForm` has a second phase: after it falls, flip the Dungeon pile once more to face its final form.
+// A boss with `finalForm` automatically reveals a second phase when its first form falls.
 export const BOSSES = [
-  { name: 'Baby Barbarian', image: 'boss-mat-boss1.webp', doors: 20, symbols: '2 Red, 2 Green, 3 Purple' },
-  { name: 'The Grime Reaper', image: 'boss-mat-boss2.webp', doors: 25, symbols: '7 Blue, 3 Yellow' },
-  { name: 'Zola the Gorgon', image: 'boss-mat-boss3.webp', doors: 30, symbols: '3 Yellow, 4 Red, 3 Purple' },
-  { name: "A Freakin' Dragon!!!", image: 'boss-mat-boss4.webp', doors: 35, symbols: '1 Red, 4 Purple, 5 Green, 1 Yellow' },
+  { name: 'Otto the Beholder', image: 'mats/bosses/boss1.png', doors: 20, symbols: '2 Red, 2 Green, 3 Purple' },
+  { name: 'Lazarus the Lich', image: 'mats/bosses/boss2.png', doors: 25, symbols: '7 Blue, 3 Yellow' },
+  { name: 'The Tri-Elemental Menace', image: 'mats/bosses/boss3.png', doors: 30, symbols: '3 Yellow, 4 Red, 3 Purple' },
+  { name: 'Sphere of Annihilation', image: 'mats/bosses/boss4.png', doors: 35, symbols: '1 Red, 4 Purple, 5 Green, 1 Yellow' },
   {
-    name: 'The Dungeon Master',
-    image: 'boss-mat-boss5.webp',
+    name: 'Manafestation',
+    image: 'mats/bosses/boss5.png',
     doors: 40,
     symbols: '3 Red, 3 Green, 3 Yellow, 3 Blue',
-    finalForm: { name: 'The Dungeon Master: Final Form', image: 'boss-mat-boss6.webp', symbols: '2 Red, 2 Green, 2 Yellow, 4 Purple, 5 Blue' },
+    finalForm: { name: 'Manafestation: Real Form', image: 'mats/bosses/boss6.png', symbols: '2 Red, 2 Green, 2 Yellow, 4 Purple, 5 Blue' },
   },
 ];
 
@@ -233,7 +241,6 @@ export const RULES = {
   challengesPerPlayer: 2,
   minPlayers: 1, // the board game needs 2; 1 is allowed so you can try it solo
   maxPlayers: 5, // one hero per color
-  doorCountScale: 1, // e.g. 0.25 for quick test dungeons
   eventDelaySec: 6, // time to choose a player/resource for an Event with `choose` before one is picked at random
   flipDelaySec: 0.5, // a flipped Dungeon card only counts played cards after this flip animation
   animSec: 0.8, // throw, draw and discard card animations
@@ -245,6 +252,5 @@ export const RULES = {
 
 export const PROMPTS = {
   selectHero: 'Select your Hero to play! Only 1 of each Hero and only 1 Hero of each color can be Played. Choose Wisely!',
-  swapHero: "Would you like to swap your hero? Select an unclaimed Hero Mat to swap to that hero or select another Player's Hero Mat to ask to trade with them.",
   tradeHero: 'Would you like to swap your hero with {from}? You get {fromHero} and you give them {toHero}.',
 };

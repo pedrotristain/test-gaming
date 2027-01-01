@@ -1,17 +1,25 @@
 // 5 min cave crawl: real-time co-op dungeon card game.
 // Content (cards, heroes, bosses, decks, numbers, prompts) lives in cave-crawl-data.js.
 import {
-  ASSET_DIR, RESOURCES, RESOURCE_ICON_CROP, DOUBLE_CARD_IMAGES, COLORS, HEROES, ABILITY_COST, ACTIONS, DECKS, DOOR_TYPES,
+  ASSET_DIR, RESOURCES, COLORS, HEROES, ABILITY_COST, ACTIONS, DECKS, DOOR_TYPES,
   DOOR_CARDS, MINI_BOSSES, EVENTS, BOSSES, RULES, PROMPTS,
 } from './cave-crawl-data.js';
+import { latestLayouts, parseLayoutHistory, resourceCornerPalette } from './cave-crawl-layouts.js';
 
 const W = 1280;
 const H = 800;
-// Full-size player card. The shape matches the resource card art (286x560) so the art is never stretched.
-const CARD = { w: 110, h: 216 };
+const CARD = { w: 100, h: 200 };
 const SYMS = Object.keys(RESOURCES);
 const COLOR_KEYS = Object.keys(COLORS);
 const HERO = Object.fromEntries(HEROES.map((h) => [h.id, h]));
+let cardLayoutHistory = { version: 1, cards: {} };
+async function loadCardLayouts() {
+  const response = await fetch(new URL('./cave-crawl-layouts.json', import.meta.url), { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`Could not load card layouts: ${response.status}`);
+  const source = await response.text();
+  cardLayoutHistory = parseLayoutHistory(source);
+  activeCardLayouts = latestLayouts(cardLayoutHistory);
+}
 
 // ---------- Content parsing (runs identically on every peer) ----------
 
@@ -68,10 +76,10 @@ for (const [color, counts] of Object.entries(DECKS)) {
   for (const [key, copies] of Object.entries(counts)) {
     if (!(key in CARD_INDEX)) {
       let card;
-      if (RESOURCES[key]) card = { kind: 'res', symbols: [key], color: RESOURCES[key].deck, image: RESOURCES[key].image };
+      if (RESOURCES[key]) card = { kind: 'res', symbols: [key], color: RESOURCES[key].deck };
       else if (key.includes('+')) {
         const symbols = key.split('+').map((s) => s.trim());
-        card = { kind: 'res', symbols, color, image: DOUBLE_CARD_IMAGES[key] || DOUBLE_CARD_IMAGES[[...symbols].reverse().join('+')] };
+        card = { kind: 'res', symbols, color };
       } else if (ACTIONS[key]) card = { kind: 'action', color, ...ACTIONS[key] };
       const badSymbols = card?.kind === 'res' && !card.symbols.every((s) => RESOURCES[s]);
       if (!card || badSymbols) throw new Error(`cave-crawl: unknown card "${key}"`);
@@ -80,6 +88,7 @@ for (const [color, counts] of Object.entries(DECKS)) {
     for (let i = 0; i < copies; i++) list.push(CARD_INDEX[key]);
   }
 }
+const CARD_BACKS = Object.fromEntries(COLOR_KEYS.map((color) => [color, { key: `back:${color}`, kind: 'back', color }]));
 
 // ---------- Host-side helpers ----------
 
@@ -224,7 +233,6 @@ function clearExtraConflicts(s) {
 function readyProblem(s, id) {
   const p = s.players[id];
   if (!p.hero) return 'Pick a hero first.';
-  if (p.swap === 'ask') return 'Answer the swap question first.';
   if (inTrade(s, id)) return 'Finish the hero trade first.';
   if (needsExtraDeck(s) && !(p.extra && extraDeckValid(s, id, p.extra))) return 'Pick an extra deck first.';
   return null;
@@ -242,7 +250,7 @@ function toHeroSelect(s, won) {
     if (p.spectator) continue;
     seats++;
     Object.assign(p, { ready: false, hand: [], draw: [], discard: [], ...PILE_RESET });
-    p.swap = !p.hero ? 'open' : won ? 'ask' : 'locked';
+    p.swap = !p.hero ? 'open' : won ? 'open' : 'locked';
   }
   clearExtraConflicts(s);
 }
@@ -268,17 +276,17 @@ function setupDungeon(s) {
   const boss = BOSS_LIST[s.bossIndex];
   const handSize = RULES.handSizes[ids.length] ?? 3;
   for (const id of ids) dealPlayer(s, s.players[id], handSize);
-  const doorCount = Math.min(DOOR_IDS.length, Math.max(1, Math.round(boss.doors * RULES.doorCountScale)));
+  const doorCount = Math.min(DOOR_IDS.length, Math.max(1, Math.round(boss.doors)));
   const doors = shuffle([...DOOR_IDS]).slice(0, doorCount);
   const challenges = shuffle([...CHALLENGE_IDS]).slice(0, RULES.challengesPerPlayer * ids.length);
   s.dungeon = {
     boss: s.bossIndex,
-    deck: shuffle([...doors, ...challenges]),
+    deck: [-1, ...shuffle([...doors, ...challenges])],
     active: [],
     handSize,
     timeLeft: RULES.timeLimitSec,
     paused: false,
-    total: doors.length + challenges.length,
+    total: doors.length + challenges.length + 1,
     cleared: 0,
     toFlip: 1, // cards players may flip right now (1 normally, more after an Ambush)
     idle: 0, // seconds a flip has been waiting
@@ -302,25 +310,29 @@ function openEntry(s, c) {
   d.active.push(entry);
 }
 
-// Flips the top Dungeon card (or reveals the boss once the deck is empty). It counts after RULES.flipDelaySec.
+function revealBoss(s) {
+  const d = s.dungeon;
+  if (s.phase !== 'dungeon' || d.active.length || d.deck.length !== 1 || d.deck[0] >= 0) return false;
+  const c = d.deck.pop();
+  const boss = bossCard(d.boss, c);
+  s.seq = (s.seq || 0) + 1;
+  d.bossShown = c;
+  d.active.push({ id: s.seq, c, need: [...boss.symbols], f: RULES.flipDelaySec });
+  d.toFlip = 0;
+  d.idle = 0;
+  closeCardTime(d);
+  d.stats.cards.push({ c, at: d.stats.t });
+  addLog(s, c < -1 ? `${boss.name} rises!` : `The boss appears: ${boss.name}!`);
+  return true;
+}
+
+// Flips the top Dungeon card. The boss is revealed separately when all other cards are resolved.
 function flipOne(s) {
   const d = s.dungeon;
-  if (!d.toFlip) return false;
-  if (d.deck.length) {
-    openEntry(s, d.deck.pop());
-    const ambush = d.active.find((e) => e.flips > 0);
-    if (ambush) ambush.flips--;
-  } else if (!d.active.length) {
-    s.seq = (s.seq || 0) + 1;
-    const c = -1 - (d.bossPhase || 0);
-    const boss = bossCard(d.boss, c);
-    d.bossShown = c;
-    d.active.push({ id: s.seq, c, need: [...boss.symbols], f: RULES.flipDelaySec });
-    addLog(s, d.bossPhase ? `${boss.name} rises!` : `The boss appears: ${boss.name}!`);
-  } else {
-    d.toFlip = 0;
-    return false;
-  }
+  if (!d.toFlip || !d.deck.length || d.deck[d.deck.length - 1] < 0) return false;
+  openEntry(s, d.deck.pop());
+  const ambush = d.active.find((e) => e.flips > 0);
+  if (ambush) ambush.flips--;
   d.toFlip--;
   d.idle = 0;
   closeCardTime(d);
@@ -338,20 +350,21 @@ function removeEntry(s, idx, ctx, how) {
   const d = s.dungeon;
   const [e] = d.active.splice(idx, 1);
   const card = entryCard(s, e);
-  if (card.type !== 'event') ctx.event('shatter', { e, k: idx });
+  if (e.c < 0) ctx.event('bossDestroy', { e, k: idx, image: card.image, name: card.name });
+  else if (card.type !== 'event') ctx.event('shatter', { e, k: idx });
   // A cancelled Event that already applied lets its players off the discards they still owed for it.
   else for (const id of e.wait || []) if (s.players[id]) Object.assign(s.players[id], { owe: 0, oweSym: null, oweAfter: 0 });
   if (e.c < 0 && -e.c < BOSS_LIST[d.boss].phases.length) {
-    // The boss has another phase: it waits on the Dungeon pile like one extra card.
     d.bossPhase = -e.c;
-    addLog(s, `${card.name} is defeated… but something stirs! Flip the Dungeon pile.`);
-    d.toFlip = Math.max(d.toFlip, 1);
+    d.deck.unshift(-1 - d.bossPhase);
+    addLog(s, `${card.name} is defeated… but something stirs!`);
+    revealBoss(s);
     return;
   }
   if (e.c < 0) return bossDefeated(s, ctx, how);
   d.cleared++;
   addLog(s, `${card.type === 'event' ? 'Cancelled' : 'Defeated'} ${card.name}${how ? ` (${how})` : ''}`);
-  if (!d.active.length) d.toFlip = Math.max(d.toFlip, 1);
+  if (!d.active.length && !revealBoss(s)) d.toFlip = Math.max(d.toFlip, 1);
 }
 
 function bossDefeated(s, ctx, how) {
@@ -618,13 +631,13 @@ function settleEvents(s) {
   for (let k = d.active.length - 1; k >= 0; k--) {
     const e = d.active[k];
     if (!e.wait) continue;
-    if (!d.deck.length) e.flips = 0;
+    if (!d.deck.some((c) => c >= 0)) e.flips = 0;
     e.wait = e.wait.filter((id) => ids.includes(id) && pendingPlayer(s.players[id]));
     if (e.wait.length || e.flips > 0) continue;
     d.active.splice(k, 1);
     d.cleared++;
     if (!e.fresh) addLog(s, `${DUNGEON[e.c].name} is resolved.`);
-    if (!d.active.length) d.toFlip = Math.max(d.toFlip, 1);
+    if (!d.active.length && !revealBoss(s)) d.toFlip = Math.max(d.toFlip, 1);
   }
 }
 
@@ -649,6 +662,26 @@ function getImage(file) {
     im.src = new URL(ASSET_DIR + file, import.meta.url).href;
   }
   return im.complete && im.naturalWidth ? im : null;
+}
+
+const tintedImages = new Map();
+function tintedImage(im, color) {
+  const key = `${im.src}|${color}`;
+  if (tintedImages.has(key)) return tintedImages.get(key);
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 256 / Math.max(im.naturalWidth, im.naturalHeight));
+  canvas.width = Math.max(1, Math.round(im.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(im.naturalHeight * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'color';
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
+  if (tintedImages.size >= 128) tintedImages.delete(tintedImages.keys().next().value);
+  tintedImages.set(key, canvas);
+  return canvas;
 }
 
 const inRect = (p, x, y, w, h) => p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
@@ -679,8 +712,10 @@ function cardShadow(g, x, y, w, h, r = 8) {
   g.restore();
 }
 
-function font(g, size, weight = 600) {
-  g.font = `${weight} ${size}px system-ui, -apple-system, Segoe UI, sans-serif`;
+const DEFAULT_FONT = 'system-ui, -apple-system, Segoe UI, sans-serif';
+
+function font(g, size, weight = 600, italic = false) {
+  g.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${DEFAULT_FONT}`;
 }
 
 function text(g, s, x, y, size = 14, color = '#eee', align = 'left', weight = 600, maxW) {
@@ -715,6 +750,15 @@ function wrapText(g, s, x, y, maxW, size = 14, color = '#eee', align = 'center',
   return lines.length * lh;
 }
 
+function fittedTextSize(g, s, maxW, maxH, size, weight = 500, lineHeight = 1.25) {
+  while (size > 5) {
+    font(g, size, weight);
+    if (wrapLines(g, s.replace(/\*\*/g, ''), maxW).length * size * lineHeight <= maxH) break;
+    size -= 0.5;
+  }
+  return size;
+}
+
 function image(g, file, x, y, w, h, fallback = '#333', label = '') {
   const im = getImage(file);
   if (im) return g.drawImage(im, x, y, w, h);
@@ -722,13 +766,27 @@ function image(g, file, x, y, w, h, fallback = '#333', label = '') {
   if (label) text(g, label, x + w / 2, y + h / 2, 14, '#fff', 'center', 700);
 }
 
-// A card back trimmed at the sides to fill the slot (the back art is a bit wider than CARD), never stretched.
+function cardSurface(g, file, border, x, y, w, h) {
+  const radius = w * 0.08;
+  const im = getImage(file);
+  g.save();
+  rrect(g, x, y, w, h, radius);
+  g.clip();
+  g.fillStyle = file ? '#24212a' : '#fff';
+  g.fillRect(x, y, w, h);
+  if (im) {
+    const sw = Math.min(im.naturalWidth, im.naturalHeight * w / h);
+    const sh = Math.min(im.naturalHeight, im.naturalWidth * h / w);
+    g.drawImage(im, 0, 0, sw, sh, x, y, w, h);
+  }
+  g.restore();
+  if (border) box(g, x + w * 0.025, y + w * 0.025, w * 0.95, h - w * 0.05, radius, null, border, w * 0.05);
+}
+
 function cardBack(g, color, x, y, w, h) {
-  const im = getImage(COLORS[color].back);
-  if (!im) return box(g, x, y, w, h, 8, COLORS[color].hex);
-  const sw = Math.min(im.naturalWidth, (im.naturalHeight * w) / h);
-  const sh = Math.min(im.naturalHeight, (im.naturalWidth * h) / w);
-  g.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
+  const layout = activeCardLayouts[CARD_BACKS[color].key];
+  if (layout) drawCardBack(g, CARD_BACKS[color], x, y, w, h, layout);
+  else cardSurface(g, COLORS[color].back, COLORS[color].hex, x, y, w, h);
 }
 
 function hit(L, x, y, w, h, onClick, extra = {}) {
@@ -757,38 +815,38 @@ function blocker(g, L, alpha = 0.55) {
   hit(L, 0, 0, W, H, () => null);
 }
 
-// The resource icon is the corner circle of that resource's card art (RESOURCE_ICON_CROP).
-// `cardStyle` adds the chunkier dungeon-card look: dark outline and cream ring around the icon.
-function drawSymbol(g, code, cx, cy, r, done = false, cardStyle = false) {
+function drawSymbol(g, code, cx, cy, r, done = false, cardStyle = false, color, unframed = false) {
   const res = RESOURCES[code];
+  const im = getImage(`icons/resources/circles/${code}.png`);
   g.save();
-  g.beginPath();
-  g.arc(cx, cy, r, 0, Math.PI * 2);
-  let ir = r;
-  if (cardStyle) {
-    g.fillStyle = '#24150c';
-    g.fill();
-    g.beginPath();
-    g.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
-    g.fillStyle = '#fbefd0';
-    g.fill();
-    ir = r * 0.76;
+  if (unframed && im) {
+    g.drawImage(color ? tintedImage(im, color) : im, cx - r, cy - r, r * 2, r * 2);
   } else {
-    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    let ir = r;
+    if (cardStyle) {
+      g.fillStyle = '#24150c';
+      g.fill();
+      g.beginPath();
+      g.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
+      g.fillStyle = '#fbefd0';
+      g.fill();
+      ir = r * 0.76;
+    } else if (!unframed) {
+      g.fillStyle = '#fff';
+      g.fill();
+      ir = r * 0.86;
+    }
+    g.beginPath();
+    g.arc(cx, cy, ir, 0, Math.PI * 2);
+    g.fillStyle = color || res.color;
     g.fill();
-    ir = r * 0.86;
+    if (im) {
+      g.clip();
+      g.drawImage(color ? tintedImage(im, color) : im, cx - ir, cy - ir, ir * 2, ir * 2);
+    } else text(g, res.name[0], cx, cy + 1, ir * 1.1, '#fff', 'center', 900);
   }
-  g.beginPath();
-  g.arc(cx, cy, ir, 0, Math.PI * 2);
-  g.fillStyle = res.color;
-  g.fill();
-  const im = getImage(res.image);
-  if (im) {
-    const [fx, fy, fr] = RESOURCE_ICON_CROP;
-    const iw = im.naturalWidth;
-    g.clip();
-    g.drawImage(im, (fx - fr) * iw, fy * iw - fr * iw, fr * 2 * iw, fr * 2 * iw, cx - ir, cy - ir, ir * 2, ir * 2);
-  } else text(g, res.name[0], cx, cy + 1, ir * 1.1, '#fff', 'center', 900);
   g.restore();
   if (done) {
     g.beginPath();
@@ -797,18 +855,6 @@ function drawSymbol(g, code, cx, cy, r, done = false, cardStyle = false) {
     g.fill();
     text(g, '✓', cx, cy + 1, r * 1.3, '#7dff8f', 'center', 900);
   }
-}
-
-function symbolGrid(g, symbols, done, x, y, w, r) {
-  const gap = 5;
-  const perRow = Math.max(1, Math.floor((w + gap) / (2 * r + gap)));
-  symbols.forEach((sym, i) => {
-    const row = Math.floor(i / perRow);
-    const inRow = Math.min(perRow, symbols.length - row * perRow);
-    const col = i % perRow;
-    const rowW = inRow * (2 * r + gap) - gap;
-    drawSymbol(g, sym, x + (w - rowW) / 2 + r + col * (2 * r + gap), y + r + row * (2 * r + gap), r, done[i]);
-  });
 }
 
 // Marks which of a card's symbols are already covered, given the symbols still needed.
@@ -847,86 +893,38 @@ function richWrap(g, s, cx, y, maxW, size, color, align = 'center') {
   return lines.length * lh;
 }
 
-// Cream ribbon banner with notched tails; returns its bottom edge.
-function drawRibbon(g, title, x, y, w, k) {
-  font(g, 13 * k, 900);
-  const lines = wrapLines(g, title.toUpperCase(), w - 22 * k);
-  const lh = 14 * k;
-  const h = lines.length * lh + 10 * k;
-  const tail = 10 * k;
-  g.fillStyle = '#c9b48a';
-  for (const side of [-1, 1]) {
-    const ex = side < 0 ? x - tail * 0.6 : x + w + tail * 0.6;
-    const ix = side < 0 ? x + tail : x + w - tail;
-    g.beginPath();
-    g.moveTo(ix, y + 5 * k), g.lineTo(ex, y + 5 * k), g.lineTo(ex + side * -tail * 0.7, y + 5 * k + h / 2), g.lineTo(ex, y + 5 * k + h), g.lineTo(ix, y + 5 * k + h);
-    g.closePath();
-    g.fill();
-    g.strokeStyle = '#3b2412';
-    g.lineWidth = 1.5 * k;
-    g.stroke();
-  }
-  box(g, x, y, w, h, 3 * k, '#fbf0d2', '#3b2412', 1.8 * k);
-  g.fillStyle = '#4a2a12';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  font(g, 13 * k, 900);
-  lines.forEach((l, i) => g.fillText(l, x + w / 2, y + 5 * k + lh / 2 + i * lh + 1));
-  return y + h;
-}
-
 function drawDungeonCard(g, card, entry, x, y, w, h) {
-  const t = DOOR_TYPES[card.type];
-  const k = Math.min(w / 158, h / 246);
-  const b = 5 * k;
-  cardShadow(g, x, y, w, h, 12 * k);
-  box(g, x, y, w, h, 12 * k, '#0d0d0d');
-  g.save();
-  rrect(g, x + b, y + b, w - 2 * b, h - 2 * b, 8 * k);
-  g.clip();
-  const grad = g.createLinearGradient(x, y, x + w, y + h);
-  grad.addColorStop(0, t.gradient[0]);
-  grad.addColorStop(1, t.gradient[1]);
-  g.fillStyle = grad;
-  g.fillRect(x, y, w, h);
-
-  const stripH = 28 * k;
-  const sy = y + h - b - stripH;
-  if (card.type === 'event') {
-    const py = y + h * 0.5;
-    g.fillStyle = '#fdfaf2';
-    g.fillRect(x, py, w, y + h - py);
-    g.strokeStyle = 'rgba(0,0,0,.25)';
-    g.lineWidth = 1;
-    g.beginPath(), g.moveTo(x, py), g.lineTo(x + w, py), g.stroke();
-    richWrap(g, card.text, x + w / 2, py + 14 * k, w - 22 * k, 11.5 * k, '#1d1d1d');
+  const k = w / CARD.w;
+  if (card.type === 'boss') {
+    box(g, x + 2 * k, y + 2 * k, w - 4 * k, h - 4 * k, 8 * k, null, '#dc3e36', 5 * k);
+    drawDungeonSymbols(g, card, entry, x, w, y + h - 12 * k, k);
+    return;
   }
-
-  // Torn-paper strip at the bottom with the card type.
-  g.beginPath();
-  g.moveTo(x, sy + 3 * k);
-  for (let i = 0, n = 14; i <= n; i++) g.lineTo(x + (w * i) / n, sy + (i % 2 ? -2 : 3) * k + ((i * 7) % 3) * k);
-  g.lineTo(x + w, y + h), g.lineTo(x, y + h), g.closePath();
-  g.fillStyle = '#fdfaf2';
-  g.fill();
-  text(g, `${t.icon} ${t.label.toUpperCase()}`, x + w / 2, sy + stripH / 2 + 2 * k, 13 * k, '#1b1b1b', 'center', 900);
-  g.restore();
-  box(g, x + b, y + b, w - 2 * b, h - 2 * b, 8 * k, null, 'rgba(0,0,0,.55)', 1.5 * k);
-
-  const rb = drawRibbon(g, card.name, x + 16 * k, y + 12 * k, w - 32 * k, k);
+  const t = DOOR_TYPES[card.type];
+  const border = card.type === 'event' ? '#cfa3f5' : card.type === 'monster' || card.type === 'miniboss' ? '#dc3e36' : '#9ad9f5';
+  cardShadow(g, x, y, w, h, 8 * k);
+  cardSurface(g, null, border, x, y, w, h);
+  const titleSize = fittedTextSize(g, card.name, w - 18 * k, 35 * k, 11 * k, 800);
+  wrapText(g, card.name, x + w / 2, y + 13 * k + titleSize / 2, w - 18 * k, titleSize, '#1d1d1d', 'center', 800);
+  text(g, t.label.toUpperCase(), x + w / 2, y + h - 18 * k, 10 * k, '#1d1d1d', 'center', 800, w - 14 * k);
   if (card.type === 'event') {
+    const bodyTop = (entry?.t != null ? 76 : 62) * k;
+    const bodySize = fittedTextSize(g, card.text, w - 18 * k, h - bodyTop - 34 * k, 10 * k, 800, 1.3);
+    richWrap(g, card.text, x + w / 2, y + bodyTop + bodySize / 2, w - 18 * k, bodySize, '#1d1d1d');
     if (entry?.t != null) {
-      const cy = (rb + y + h * 0.5) / 2;
-      box(g, x + w / 2 - 52 * k, cy - 12 * k, 104 * k, 24 * k, 12 * k, 'rgba(0,0,0,.55)');
-      text(g, `Choose in ${Math.max(0, Math.ceil(entry.t))}s`, x + w / 2, cy + 1, 12 * k, '#fff', 'center', 800);
+      text(g, `Choose in ${Math.max(0, Math.ceil(entry.t))}s`, x + w / 2, y + 64 * k, 10 * k, '#1d1d1d', 'center', 800);
     }
     return;
   }
+  drawDungeonSymbols(g, card, entry, x, w, y + h - 36 * k, k);
+}
+
+function drawDungeonSymbols(g, card, entry, x, w, sy, k) {
   const syms = card.symbols;
   const flags = entry ? doneFlags(syms, entry.need) : syms.map(() => false);
-  const perRow = syms.length > 6 ? 4 : 3;
-  const r = (syms.length > 6 ? 16 : 21) * k;
-  const gap = 4 * k;
+  const perRow = 3;
+  const r = 13 * k;
+  const gap = 3 * k;
   const rows = Math.ceil(syms.length / perRow);
   syms.forEach((sym, i) => {
     const row = Math.floor(i / perRow);
@@ -938,36 +936,288 @@ function drawDungeonCard(g, card, entry, x, y, w, h) {
   });
 }
 
-function drawPlayerCard(g, card, x, y, w, h) {
-  const art = card.image && getImage(card.image);
-  if (art) {
-    cardShadow(g, x, y, w, h, 9);
-    if (card.kind === 'action') {
-      // Action art varies more in shape: fit it undistorted on a black card (their frames are black).
-      box(g, x, y, w, h, 9, '#111');
-      const k = Math.min(w / art.naturalWidth, h / art.naturalHeight);
-      const aw = art.naturalWidth * k;
-      const ah = art.naturalHeight * k;
-      return g.drawImage(art, x + (w - aw) / 2, y + (h - ah) / 2, aw, ah);
-    }
-    // Every resource card fills the same slot; the art files differ by only a few % in proportion.
-    return g.drawImage(art, x, y, w, h);
+let activeCardLayouts = latestLayouts(cardLayoutHistory);
+
+function playerCardBorderColor(card) {
+  return card.kind === 'res' && card.symbols.length === 1 && card.symbols[0] === 'blue'
+    ? '#276e9f' : COLORS[card.color].hex;
+}
+
+function playerCardComponents(card, layout = {}) {
+  const corners = [];
+  const symbols = [];
+  const makeCorner = (id, code = 'blue') => {
+    const corner = getImage(`cards/resources/corners/${code}.png`);
+    const ch = corner ? 84 * corner.naturalHeight / corner.naturalWidth : 84;
+    return id === 'corner0'
+      ? { id, kind: 'corner', code, x: 45, y: 3 + ch / 2, w: 84, h: ch, angle: 0 }
+      : { id, kind: 'corner', code, x: 55, y: 197 - ch / 2, w: 84, h: ch, angle: Math.PI };
+  };
+  const makeImage = (id, code, source) => {
+    const symbol = getImage(`cards/${source === 'action' ? 'actions' : 'resources'}/symbols/${code}.png`);
+    const ratio = symbol ? symbol.naturalWidth / symbol.naturalHeight : 1;
+    const sw = Math.min(62, 76 * ratio);
+    return { id, kind: 'image', code, source, x: 50, y: 100, w: sw, h: sw / ratio, angle: 0 };
+  };
+  const blueResource = card.kind === 'res' && card.symbols.length === 1 && card.symbols[0] === 'blue';
+  if (blueResource) {
+    corners.push(
+      makeCorner('corner0', layout.corner0?.kind === 'corner' ? layout.corner0.code : 'blue'),
+      makeCorner('corner1', layout.corner1?.kind === 'corner' ? layout.corner1.code : 'blue')
+    );
+    symbols.push(makeImage('symbol0', 'blue'));
+  } else if (card.kind === 'res') {
+    const single = card.symbols.length === 1;
+    card.symbols.forEach((code, i) => symbols.push({
+      id: `symbol${i}`, kind: 'circle', code, x: 50, y: single ? 100 : i ? 144 : 72,
+      w: single ? 67.6 : 52, h: single ? 67.6 : 52, angle: 0,
+    }));
+  } else if (card.kind === 'action' && card.effect.type === 'symbols') {
+    const perRow = 4;
+    card.effect.symbols.forEach((code, i) => {
+      const row = Math.floor(i / perRow);
+      const inRow = Math.min(perRow, card.effect.symbols.length - row * perRow);
+      const rowW = inRow * 21 - 5;
+      symbols.push({ id: `symbol${i}`, kind: 'circle', code, x: 6 + (88 - rowW) / 2 + 8 + (i % perRow) * 21,
+        y: 163 + row * 21, w: 16, h: 16, angle: 0 });
+    });
   }
-  cardShadow(g, x, y, w, h, 9);
-  const col = COLORS[card.color].hex;
-  box(g, x, y, w, h, 9, '#f6efe0', col, 5);
-  if (card.kind === 'res') {
-    const r = w * 0.26;
-    if (card.symbols.length === 1) return drawSymbol(g, card.symbols[0], x + w / 2, y + h / 2, r * 1.3);
-    text(g, 'DOUBLE', x + w / 2, y + 16, 11, col, 'center', 800);
-    drawSymbol(g, card.symbols[0], x + w / 2, y + h * 0.36, r);
-    drawSymbol(g, card.symbols[1], x + w / 2, y + h * 0.72, r);
+  if (card.kind === 'action') {
+    const bodyHeight = 200 - 62 - (card.effect.type === 'symbols' ? 50 : 12);
+    symbols.push(
+      { id: 'title', kind: 'text', text: card.name, bold: true, fontSize: 12, fit: true, x: 50, y: 30.5,
+        w: layout.title?.width ?? 84, h: layout.title?.height ?? 35, angle: 0 },
+      { id: 'body', kind: 'text', text: card.text, bold: false, fontSize: 10, fit: true, x: 50, y: 62 + bodyHeight / 2,
+        w: layout.body?.width ?? 84, h: layout.body?.height ?? bodyHeight, angle: 0 }
+    );
+  }
+  for (const [id, t] of Object.entries(layout)) {
+    if (t.kind === 'corner' && !corners.some((c) => c.id === id)) corners.push(makeCorner(id, t.code));
+    if ((t.kind === 'image' || t.kind === 'circle') && !symbols.some((c) => c.id === id)) {
+      const component = t.kind === 'image' ? makeImage(id, t.code, t.source)
+        : { id, kind: 'circle', code: t.code, x: 50, y: 100, w: 52, h: 52, angle: 0 };
+      if (t.mate) Object.assign(component, { y: t.mirrored ? 150 : 50, angle: t.mirrored ? Math.PI : 0, paired: true });
+      symbols.push(component);
+    }
+    if (t.kind === 'text' && !symbols.some((component) => component.id === id)) {
+      symbols.push({ id, kind: 'text', x: 50, y: 100, w: t.width, h: t.height, angle: 0 });
+    }
+  }
+  const components = [...corners, ...symbols.filter((component) => component.kind !== 'text'),
+    ...symbols.filter((component) => component.kind === 'text'),
+    { id: 'border', kind: 'border', x: 50, y: 100, w: 100, h: 200, angle: 0 }]
+    .filter((component) => !layout[component.id]?.hidden);
+  const cardCodes = card.kind === 'res' && new Set(card.symbols).size === 2 ? card.symbols : undefined;
+  const palette = resourceCornerPalette(components, layout, cardCodes);
+  if (palette) {
+    if (layout.corner0?.reverseResourceColors) palette.reverse();
+    for (const [i, id] of ['corner0', 'corner1'].entries()) {
+      let component = components.find((item) => item.id === id);
+      if (!component) {
+        component = makeCorner(id, layout[id]?.kind === 'corner' ? layout[id].code : 'blue');
+        components.splice(i, 0, component);
+      }
+      component.cornerColor = palette[i].color;
+      component.resourceCornerCode = palette[i].code;
+    }
+  }
+  return components;
+}
+
+function componentTransform(layout, component) {
+  return layout?.[component.id] || { x: 0, y: 0, scale: 1, rotation: 0 };
+}
+
+function componentName(component) {
+  const name = component.id === 'title' ? 'Title' : component.id === 'body' ? 'Description'
+    : component.kind === 'circle' ? component.id.replace('symbol', 'circle') : component.id;
+  return component.paired ? `${name} (pair)` : name;
+}
+
+function inlineTextRuns(value) {
+  const markers = { '**': 'bold', '__': 'underline', '##': 'italic', '~~': 'strike' };
+  const matches = [...value.matchAll(/\*\*|__|##|~~/g)];
+  const paired = new Set();
+  const stack = [];
+  matches.forEach((match, index) => {
+    if (stack.length && matches[stack.at(-1)][0] === match[0]) {
+      paired.add(stack.pop());
+      paired.add(index);
+    } else stack.push(index);
+  });
+  const runs = [];
+  const style = { bold: false, underline: false, italic: false, strike: false };
+  const add = (text) => { if (text) runs.push({ text, ...style }); };
+  let position = 0;
+  matches.forEach((match, index) => {
+    add(value.slice(position, match.index));
+    if (paired.has(index)) style[markers[match[0]]] = !style[markers[match[0]]];
+    else add(match[0]);
+    position = match.index + 2;
+  });
+  add(value.slice(position));
+  return runs;
+}
+
+const inlineTextLayouts = new WeakMap();
+
+function layoutInlineText(g, value, maxWidth, size, baseBold) {
+  let cache = inlineTextLayouts.get(g);
+  if (!cache) { cache = new Map(); inlineTextLayouts.set(g, cache); }
+  const key = JSON.stringify([value, maxWidth, size, baseBold]);
+  if (cache.has(key)) return cache.get(key);
+  const lines = [{ runs: [], width: 0 }];
+  const setFont = (run) => font(g, size, baseBold || run.bold ? 800 : 500, run.italic);
+  const widthOf = (run) => { setFont(run); return g.measureText(run.text).width; };
+  const append = (run, width) => {
+    const line = lines.at(-1);
+    line.runs.push({ ...run, width });
+    line.width += width;
+  };
+  let word = [];
+  let space = null;
+  const flushWord = () => {
+    if (!word.length) return;
+    const widths = word.map(widthOf);
+    const wordWidth = widths.reduce((sum, width) => sum + width, 0);
+    let line = lines.at(-1);
+    const spaceWidth = space && line.runs.length ? widthOf(space) : 0;
+    if (line.runs.length && line.width + spaceWidth + wordWidth > maxWidth) {
+      lines.push({ runs: [], width: 0 });
+      line = lines.at(-1);
+    } else if (spaceWidth) append(space, spaceWidth);
+    if (wordWidth <= maxWidth) {
+      word.forEach((run, i) => append(run, widths[i]));
+    } else {
+      for (const run of word) {
+        for (const character of Array.from(run.text)) {
+          const part = { ...run, text: character };
+          const width = widthOf(part);
+          line = lines.at(-1);
+          if (line.runs.length && line.width + width > maxWidth) lines.push({ runs: [], width: 0 });
+          append(part, width);
+        }
+      }
+    }
+    word = [];
+    space = null;
+  };
+  for (const run of inlineTextRuns(value)) {
+    for (const token of run.text.match(/\r?\n|[^\S\r\n]+|[^\s]+/g) || []) {
+      if (token === '\n' || token === '\r\n') {
+        flushWord();
+        lines.push({ runs: [], width: 0 });
+        space = null;
+      } else if (/^\s+$/.test(token)) {
+        flushWord();
+        space = { ...run, text: ' ' };
+      } else word.push({ ...run, text: token });
+    }
+  }
+  flushWord();
+  if (cache.size >= 512) cache.delete(cache.keys().next().value);
+  cache.set(key, lines);
+  return lines;
+}
+
+function drawInlineText(g, value, component, transform) {
+  const baseBold = transform.bold ?? component.bold ?? false;
+  let size = transform.fontSize ?? component.fontSize ?? 10;
+  let lines = layoutInlineText(g, value, component.w, size, baseBold);
+  if (component.fit && transform.fontSize === undefined) {
+    while (size > 5 && lines.length * size * 1.25 > component.h) {
+      size -= 0.5;
+      lines = layoutInlineText(g, value, component.w, size, baseBold);
+    }
+  }
+  g.fillStyle = transform.color || '#1d1d1d';
+  g.strokeStyle = g.fillStyle;
+  g.textAlign = 'left';
+  g.textBaseline = 'top';
+  lines.forEach((line, i) => {
+    let x = -line.width / 2;
+    const y = -component.h / 2 + i * size * 1.25;
+    for (const run of line.runs) {
+      font(g, size, baseBold || run.bold ? 800 : 500, run.italic);
+      g.fillText(run.text, x, y);
+      if (run.underline || run.strike) {
+        g.lineWidth = Math.max(0.5, size / 16);
+        g.beginPath();
+        if (run.underline) { g.moveTo(x, y + size); g.lineTo(x + run.width, y + size); }
+        if (run.strike) { g.moveTo(x, y + size * 0.55); g.lineTo(x + run.width, y + size * 0.55); }
+        g.stroke();
+      }
+      x += run.width;
+    }
+  });
+}
+
+function drawPlayerComponent(g, component, layout, color) {
+  const t = componentTransform(layout, component);
+  g.save();
+  g.translate(component.x + t.x, component.y + t.y);
+  g.rotate(component.angle + t.rotation);
+  g.scale(t.scale, t.scale);
+  if (component.kind === 'border') {
+    box(g, -47.5, -97.5, 95, 195, t.roundness ?? 8, null, t.color || color, 5);
+  } else if (component.kind === 'circle') {
+    drawSymbol(g, component.code, 0, 0, component.w / 2, false, false, t.color, true);
+  } else if (component.kind === 'text') {
+    g.beginPath();
+    g.rect(-component.w / 2, -component.h / 2, component.w, component.h);
+    g.clip();
+    drawInlineText(g, t.text ?? component.text, component, t);
+  } else {
+    const file = component.kind === 'corner' ? `cards/resources/corners/${component.resourceCornerCode || component.code}.png`
+      : `cards/${component.source === 'action' ? 'actions' : 'resources'}/symbols/${component.code}.png`;
+    const im = getImage(file);
+    const tint = component.resourceCornerCode
+      ? (component.cornerColor.toLowerCase() === RESOURCES[component.resourceCornerCode].color.toLowerCase() ? null : component.cornerColor)
+      : t.color;
+    if (im) g.drawImage(tint ? tintedImage(im, tint) : im, -component.w / 2, -component.h / 2, component.w, component.h);
+    else if (component.kind === 'image' && component.source !== 'action') drawSymbol(g, component.code, 0, 0, 33.8, false, false, t.color);
+  }
+  g.restore();
+}
+
+function drawCardBack(g, card, x, y, w, h, layout) {
+  cardSurface(g, COLORS[card.color].back, null, x, y, w, h);
+  g.save();
+  g.translate(x, y);
+  g.scale(w / CARD.w, w / CARD.w);
+  rrect(g, 0, 0, CARD.w, CARD.h, 8);
+  g.clip();
+  for (const component of playerCardComponents(card, layout)) {
+    drawPlayerComponent(g, component, layout, COLORS[card.color].hex);
+  }
+  g.restore();
+}
+
+function drawPlayerCard(g, card, x, y, w, h, draft) {
+  if (card.kind === 'back') {
+    cardShadow(g, x, y, w, h, 8 * w / CARD.w);
+    drawCardBack(g, card, x, y, w, h, draft || activeCardLayouts[card.key] || {});
     return;
   }
-  box(g, x + 5, y + 5, w - 10, 38, 6, col);
-  wrapText(g, card.name, x + w / 2, y + (card.name.length > 12 ? 16 : 24), w - 12, 12, '#fff', 'center', 800);
-  wrapText(g, card.text, x + w / 2, y + 58, w - 12, 11, '#2b1c10', 'center', 500);
-  if (card.effect.type === 'symbols') symbolGrid(g, card.effect.symbols, [], x + 6, y + h - 40, w - 12, 9);
+  const k = w / CARD.w;
+  const color = playerCardBorderColor(card);
+  const layout = draft || activeCardLayouts[card.key] || {};
+  const components = playerCardComponents(card, layout);
+  cardShadow(g, x, y, w, h, 8 * k);
+  g.save();
+  g.translate(x, y);
+  g.scale(k, k);
+  rrect(g, 0, 0, CARD.w, CARD.h, 8);
+  g.clip();
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, CARD.w, CARD.h);
+  for (const component of components) {
+    if (component.kind !== 'border' && component.kind !== 'text') drawPlayerComponent(g, component, layout, color);
+  }
+  for (const component of components) if (component.kind === 'text') drawPlayerComponent(g, component, layout, color);
+  const border = components.find((component) => component.kind === 'border');
+  if (border) drawPlayerComponent(g, border, layout, color);
+  g.restore();
 }
 
 function drawHeroMat(g, hero, x, y, w, h) {
@@ -1089,9 +1339,9 @@ const ease = (t) => 1 - (1 - clamp(t, 0, 1)) ** 3;
 const lerp = (a, b, t) => a + (b - a) * t;
 // Top of the dungeon row (boss mat and flipped Dungeon cards).
 const ROW_Y = 220;
-const DECK = { x: 500, y: ROW_Y + 18, w: 130, h: 210 };
+const DECK = { x: 523, y: ROW_Y + 18, w: CARD.w, h: CARD.h };
 // Your hand arc: centre (x, y), arc radius R, card size, and half the widest spread of card centres.
-const HAND = { x: 640, y: 648, R: 2600, w: CARD.w, h: CARD.h, half: 290 };
+const HAND = { x: 640, y: 625, R: 2600, w: CARD.w, h: CARD.h, half: 290 };
 
 // Where a player's Draw and Discard piles sit on this screen (yours beside your hand; for others, cards are
 // drawn from their hero icon and discarded onto the Discard section of their frame).
@@ -1201,20 +1451,21 @@ function drawPile(g, d, L, now, flying) {
 }
 
 function dungeonBack(c) {
-  return c >= 0 && CHALLENGE_SET.has(c) ? 'card-background-challenge.png' : 'card-background-door.png';
+  return c >= 0 && CHALLENGE_SET.has(c) ? 'cards/backgrounds/challenge.png' : 'cards/backgrounds/door.png';
 }
 
-// Flip: the card leaves the Dungeon pile face down, turns over mid-way and lands in its slot.
+// Dungeon cards fly to the table and turn over.
 function drawFlipping(g, s, e, t, x, y, w, h) {
   const k = ease(t);
   const fw = lerp(DECK.w, w, k);
   const fh = lerp(DECK.h, h, k);
   g.save();
-  g.translate(lerp(DECK.x, x, k) + fw / 2, lerp(DECK.y, y, k) + fh / 2 - Math.sin(Math.PI * k) * 30);
+  const lift = Math.sin(Math.PI * k) * 30;
+  g.translate(lerp(DECK.x, x, k) + fw / 2, lerp(DECK.y, y, k) + fh / 2 - lift);
   g.scale(Math.max(0.02, Math.abs(Math.cos(Math.PI * t))), 1);
   if (t < 0.5) {
     cardShadow(g, -fw / 2, -fh / 2, fw, fh, 8);
-    image(g, dungeonBack(e.c), -fw / 2, -fh / 2, fw, fh, '#4a2d18');
+    cardSurface(g, dungeonBack(e.c), CHALLENGE_SET.has(e.c) ? '#cfa3f5' : '#9ad9f5', -fw / 2, -fh / 2, fw, fh);
   } else drawDungeonCard(g, entryCard(s, e), e, -fw / 2, -fh / 2, fw, fh);
   g.restore();
 }
@@ -1224,7 +1475,7 @@ function drawDeck(g, s, view) {
   const L = view.local;
   const d = s.dungeon;
   const now = view.now;
-  const due = s.phase === 'dungeon' && d.toFlip > 0;
+  const due = s.phase === 'dungeon' && d.toFlip > 0 && d.deck.some((c) => c >= 0);
   const nag = due && d.idle >= RULES.flipNagSec;
   const burst = nag ? Math.max(0, Math.sin(now / 180)) : 0;
   const x = DECK.x + Math.sin(now / 25) * 5 * burst;
@@ -1238,18 +1489,14 @@ function drawDeck(g, s, view) {
     box(g, x - 5, y - 5, DECK.w + 10, DECK.h + 10, 12, null, nag ? '#ff8c1a' : '#ffe066', nag ? 8 : 4);
     g.restore();
   }
-  if (d.deck.length) {
+  if (d.deck.length && d.deck[d.deck.length - 1] >= 0) {
     g.save();
     g.translate(x + DECK.w / 2, y + DECK.h / 2);
     g.rotate(Math.sin(now / 40) * 0.05 * burst);
     cardShadow(g, -DECK.w / 2, -DECK.h / 2, DECK.w, DECK.h, 8);
-    image(g, dungeonBack(d.deck[d.deck.length - 1]), -DECK.w / 2, -DECK.h / 2, DECK.w, DECK.h, '#4a2d18');
+    const c = d.deck[d.deck.length - 1];
+    cardSurface(g, dungeonBack(c), CHALLENGE_SET.has(c) ? '#cfa3f5' : '#9ad9f5', -DECK.w / 2, -DECK.h / 2, DECK.w, DECK.h);
     g.restore();
-  } else if (due) {
-    cardShadow(g, x, y, DECK.w, DECK.h, 8);
-    image(g, 'card-background-door.png', x, y, DECK.w, DECK.h, '#4a2d18');
-    box(g, x + 25, y + 85, 80, 40, 8, 'rgba(120,0,0,.85)');
-    text(g, 'BOSS', x + DECK.w / 2, y + 106, 20, '#fff', 'center', 800);
   }
   if (!due) return;
   const label = d.toFlip > 1 ? `Flip ${d.toFlip} cards!` : nag ? 'Click to flip!' : 'Flip';
@@ -1451,7 +1698,7 @@ const HS = {
 // My own hero stack during hero select, and where it passes through (the hand spot) after being picked.
 const MY = { x: 170, y: 612, w: 240, h: 160, bx: 40, by: -26 };
 const MY_HAND = { ...MY, x: 640 - MY.w / 2 };
-const EXTRA = { x: 520, y: 642, w: 81, h: 129, step: 93, stagger: 110, lift: 14 };
+const EXTRA = { x: 520, y: 642, w: 64.5, h: 129, step: 93, stagger: 110, lift: 14 };
 
 function holder(g, r) {
   box(g, r.x, r.y, r.w, r.h, 14, 'rgba(10,14,20,.55)', 'rgba(255,224,102,.25)', 1.5);
@@ -1615,7 +1862,7 @@ function drawHeroSelect(g, s, view) {
 }
 
 // A defeated card breaks into 4 jagged pieces that fly apart under the other table cards, then fade out over 1 second.
-const SHATTER = { w: 158, h: 246, restMs: 0, fadeMs: 1000 };
+const SHATTER = { w: CARD.w, h: CARD.h, restMs: 0, fadeMs: 1000 };
 function shatterFrags() {
   const { w, h } = SHATTER;
   const j = (v, a) => v + (Math.random() * 2 - 1) * a;
@@ -1640,11 +1887,90 @@ function shatterFrags() {
   });
 }
 
-function drawShatters(g, s, L, now) {
+const BOSS_DESTROY_MS = 5000;
+const BOSS_EXPLODE_MS = 500;
+
+function bossDestroyFrags(w, h) {
+  const cols = 4;
+  const rows = 2;
+  const cw = w / cols;
+  const ch = h / rows;
+  const frags = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const x = col * cw;
+      const y = row * ch;
+      const jitter = 12;
+      const poly = [
+        { x: x + (Math.random() - 0.5) * jitter, y: y + (Math.random() - 0.5) * jitter },
+        { x: x + cw + (Math.random() - 0.5) * jitter, y: y + (Math.random() - 0.5) * jitter },
+        { x: x + cw + (Math.random() - 0.5) * jitter, y: y + ch + (Math.random() - 0.5) * jitter },
+        { x: x + (Math.random() - 0.5) * jitter, y: y + ch + (Math.random() - 0.5) * jitter },
+      ];
+      const cx = x + cw / 2;
+      const cy = y + ch / 2;
+      const angle = Math.atan2(cy - h / 2, cx - w / 2);
+      frags.push({
+        poly,
+        cx,
+        cy,
+        dx: Math.cos(angle) * (90 + Math.random() * 70),
+        dy: Math.sin(angle) * (60 + Math.random() * 50),
+        rot: (Math.random() - 0.5) * 2,
+      });
+    }
+  }
+  return frags;
+}
+
+function drawBossDestroy(g, L, now, x, y, w, h) {
+  const destroy = L.bossDestroy;
+  if (!destroy) return false;
+  const t = now - destroy.at;
+  if (t < 0) return false;
+  if (t >= BOSS_DESTROY_MS) return true;
+
+  if (t < BOSS_DESTROY_MS - BOSS_EXPLODE_MS) {
+    const k = clamp(t / (BOSS_DESTROY_MS - BOSS_EXPLODE_MS), 0, 1);
+    const amp = 2 + k * k * 12;
+    const shake = Math.pow(k, 2);
+    g.save();
+    g.translate(x + w / 2 + Math.sin(t / (90 - shake * 42)) * amp, y + h / 2 + Math.sin(t / (110 - shake * 48)) * amp * 0.65);
+    g.rotate(Math.sin(t / (75 - shake * 35)) * 0.006 * (1 + shake * 3));
+    g.translate(-w / 2, -h / 2);
+    cardShadow(g, 0, 0, w, h, 6);
+    image(g, destroy.image, 0, 0, w, h, '#2a2a2a', destroy.name);
+    g.restore();
+    return true;
+  }
+
+  const k = clamp((t - (BOSS_DESTROY_MS - BOSS_EXPLODE_MS)) / BOSS_EXPLODE_MS, 0, 1);
+  const e = 1 - Math.pow(1 - k, 3);
+  g.save();
+  g.globalAlpha = 1 - clamp((k - 0.8) / 0.2, 0, 1);
+  for (const f of destroy.frags) {
+    g.save();
+    g.translate(x + f.dx * e, y + f.dy * e);
+    g.translate(f.cx, f.cy);
+    g.rotate(f.rot * e);
+    g.translate(-f.cx, -f.cy);
+    g.beginPath();
+    f.poly.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    g.closePath();
+    g.clip();
+    image(g, destroy.image, 0, 0, w, h, '#2a2a2a', destroy.name);
+    g.restore();
+  }
+  g.restore();
+  return true;
+}
+
+function drawShatters(g, s, L, now, onMat = false) {
   if (!L.shatters?.length) return;
   const life = ANIM_MS + SHATTER.restMs + SHATTER.fadeMs;
   L.shatters = L.shatters.filter((sh) => now - sh.at < life);
   for (const sh of L.shatters) {
+    if ((sh.e.c < 0) !== onMat) continue;
     const card = entryCard(s, sh.e);
     if (!card) continue;
     const t = now - sh.at;
@@ -1653,7 +1979,7 @@ function drawShatters(g, s, L, now) {
     const alpha = 1 - clamp((t - ANIM_MS - SHATTER.restMs) / SHATTER.fadeMs, 0, 1);
     g.save();
     g.translate(sh.x, sh.y);
-    g.scale(sh.s || 1, sh.s || 1);
+    g.scale(sh.sx ?? sh.s ?? 1, sh.sy ?? sh.s ?? 1);
     for (const f of sh.frags) {
       g.save();
       g.globalAlpha = alpha;
@@ -1663,14 +1989,16 @@ function drawShatters(g, s, L, now) {
       g.beginPath();
       f.poly.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
       g.closePath();
-      g.save();
-      g.shadowColor = 'rgba(0,0,0,.55)';
-      g.shadowBlur = 10;
-      g.shadowOffsetX = 3;
-      g.shadowOffsetY = 5;
-      g.fillStyle = '#000';
-      g.fill();
-      g.restore();
+      if (card.type !== 'boss') {
+        g.save();
+        g.shadowColor = 'rgba(0,0,0,.55)';
+        g.shadowBlur = 10;
+        g.shadowOffsetX = 3;
+        g.shadowOffsetY = 5;
+        g.fillStyle = '#000';
+        g.fill();
+        g.restore();
+      }
       g.clip();
       drawDungeonCard(g, card, { ...sh.e, need: [] }, 0, 0, SHATTER.w, SHATTER.h);
       g.restore();
@@ -1683,8 +2011,6 @@ function drawDungeon(g, s, view) {
   const L = view.local;
   const d = s.dungeon;
   const boss = bossCard(d.boss, d.bossShown || -1);
-  text(g, `Boss #${d.boss + 1}: ${boss.name}`, 300, 180, 18, '#ffd76a', 'left', 800);
-  text(g, `Cleared ${d.cleared}`, 300, 202, 13, '#c9ccd4', 'left', 600);
   const secs = Math.ceil(d.timeLeft);
   const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   text(g, d.paused ? `⏸ ${clock}` : clock, 990, 190, 34, d.paused ? '#7fc8ff' : secs <= 60 ? '#ff6b5b' : '#fff', 'right', 800);
@@ -1696,28 +2022,60 @@ function drawDungeon(g, s, view) {
   const bh = 246;
   // Broken cards sit below everything else, so their pieces slide under the mat, decks and played cards.
   drawShatters(g, s, L, view.now);
-  cardShadow(g, bx, by, bw, bh, 6);
-  image(g, boss.image, bx, by, bw, bh, '#2a2a2a', boss.name);
+  if (L.bossDestroy && L.bossDestroy.image !== boss.image) L.bossDestroy = null;
+  if (!drawBossDestroy(g, L, view.now, bx, by, bw, bh)) {
+    cardShadow(g, bx, by, bw, bh, 6);
+    image(g, boss.image, bx, by, bw, bh, '#2a2a2a', boss.name);
+  }
+  if (s.phase === 'dungeon') {
+    g.save();
+    g.setLineDash([6, 5]);
+    box(g, DECK.x - 6, DECK.y - 6, DECK.w + 12, DECK.h + 12, 8, null, 'rgba(255,255,255,.8)', 2);
+    g.restore();
+    if (d.deck.some((c) => c >= 0)) {
+      text(g, 'Click the Dungeon Pile to flip a card', bx + bw / 2, 180, 13, '#fff', 'center', 700, bw);
+      const ax = DECK.x + DECK.w / 2;
+      const tip = DECK.y - 8;
+      g.save();
+      g.strokeStyle = '#fff';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(ax, 192);
+      g.lineTo(ax, tip);
+      g.moveTo(ax - 6, tip - 7);
+      g.lineTo(ax, tip);
+      g.lineTo(ax + 6, tip - 7);
+      g.stroke();
+      g.restore();
+    }
+  }
+  drawShatters(g, s, L, view.now, true);
   drawDeck(g, s, view);
   drawPile(g, d, L, view.now, false);
   L.cardPos = {};
-  // Latest log lines under the boss mat, kept clear of the flipped Dungeon cards (which start at x 660).
-  font(g, 13, 500);
-  const logW = d.active.length ? 350 : undefined;
-  s.log.slice(-3).forEach((line, i) => text(g, line, 300, ROW_Y + 260 + i * 15, 13, i === Math.min(2, s.log.length - 1) ? '#fff' : '#aab0bb', 'left', 500, logW));
 
   // More than 2 open cards (e.g. Ambush! plus its flips) shrink to stay clear of the right-hand seat.
-  const sc = Math.min(1, 395 / (d.active.length * 168));
-  const cw = 158 * sc;
-  const chh = 246 * sc;
+  const sc = Math.min(1, 395 / (d.active.length * 110));
+  const cw = CARD.w * sc;
+  const chh = CARD.h * sc;
   d.active.forEach((e, k) => {
     const card = entryCard(s, e);
-    const x = 660 + k * 168 * sc;
-    const y = ROW_Y;
-    L.cardPos[e.id] = { x, y, s: sc };
+    const isBoss = e.c < 0;
+    const x = isBoss ? DECK.x : 660 + k * 110 * sc;
+    const y = isBoss ? DECK.y : ROW_Y;
+    const w = isBoss ? DECK.w : cw;
+    const h = isBoss ? DECK.h : chh;
+    L.cardPos[e.id] = isBoss ? { x, y, sx: w / SHATTER.w, sy: h / SHATTER.h } : { x, y, s: sc };
     const t = (view.now - (L.seen[e.id] ?? 0)) / (RULES.flipDelaySec * 1000);
-    if (t < 1) return drawFlipping(g, s, e, t, x, y, cw, chh);
-    drawDungeonCard(g, card, e, x, y, cw, chh);
+    if (t < 1 && !isBoss) return drawFlipping(g, s, e, t, x, y, w, h);
+    if (isBoss && t < 1) {
+      g.save();
+      g.globalAlpha = clamp(t, 0, 1);
+      drawDungeonCard(g, card, e, x, y, w, h);
+      g.restore();
+      return;
+    }
+    drawDungeonCard(g, card, e, x, y, w, h);
     if (card.type !== 'event' || !isLive(e)) return;
     const bx2 = x;
     let yy = ROW_Y + chh + 8;
@@ -1738,9 +2096,10 @@ function drawDungeon(g, s, view) {
       });
     } else if (card.choose === 'resource') {
       SYMS.forEach((sym, i) => {
-        const sx = bx2 + 4 + i * 31;
-        drawSymbol(g, sym, sx + 13, yy + 14, 13);
-        hit(L, sx, yy, 28, 28, () => act('eventChoice', { c: e.c, choice: sym }));
+        const size = cw / SYMS.length;
+        const sx = bx2 + i * size;
+        drawSymbol(g, sym, sx + size / 2, yy + size / 2, size * 0.45);
+        hit(L, sx, yy, size, size, () => act('eventChoice', { c: e.c, choice: sym }));
       });
     }
   });
@@ -2053,12 +2412,12 @@ function drawExtraDecks(g, s, view, me) {
     const mine = me.extra === color;
     const ok = mine || extraDeckValid(s, view.me, color);
     cardShadow(g, x, y, dw, dh, 7);
-    image(g, COLORS[color].back, x, y, dw, dh, COLORS[color].hex);
+    cardBack(g, color, x, y, dw, dh);
     if (!settled) return;
     if (!ok) box(g, x, y, dw, dh, 7, 'rgba(0,0,0,.65)');
     if (mine) box(g, x - 2, y - 2, dw + 4, dh + 4, 8, null, '#ffe066', 4);
     text(g, COLORS[color].name, x + dw / 2, by + dh + 14, 12, ok ? '#fff' : '#666', 'center');
-    if (ok && me.swap !== 'ask') hit(L, x, by - EXTRA.lift, dw, dh + EXTRA.lift, () => act('pickExtraDeck', { color }));
+    if (ok) hit(L, x, by - EXTRA.lift, dw, dh + EXTRA.lift, () => act('pickExtraDeck', { color }));
   });
 }
 
@@ -2102,14 +2461,6 @@ function drawModals(g, s, view) {
       box(g, 390, 505, 500, 50, 10, '#161a24', '#ffd76a', 2);
       text(g, `Waiting for ${P[t.to]?.name} to answer your trade…`, 410, 530, 14, '#fff', 'left');
       button(g, view, 780, 515, 96, 30, 'Cancel', () => act('tradeAnswer', { accept: false }), { size: 13, color: '#b0402f' });
-    }
-    if (me.swap === 'ask') {
-      blocker(g, L, 0.45);
-      box(g, 340, 270, 600, 200, 16, '#161a24', '#ffd76a', 3);
-      wrapText(g, PROMPTS.swapHero, 640, 310, 540, 17, '#fff');
-      button(g, view, 420, 400, 200, 46, 'Yes', () => act('swapAnswer', { yes: true }), { color: '#2f8a46' });
-      button(g, view, 660, 400, 200, 46, 'No', () => act('swapAnswer', { yes: false }), { color: '#b0402f' });
-      return;
     }
   }
 
@@ -2164,7 +2515,7 @@ function drawSummary(g, s, view) {
 
   const lost = s.phase === 'defeat';
   const accent = lost ? '#ff6b5b' : '#ffd76a';
-  box(g, 140, 46, 1000, 712, 16, '#161a24', accent, 3);
+  box(g, 140, 46, 1000, 712, 16, 'rgba(22,26,36,.75)', accent, 3);
   text(g, s.phase === 'won' ? 'VICTORY! The dungeons are conquered!' : lost ? 'Defeat!' : 'Dungeon cleared!', 640, 80, 28, accent, 'center', 800);
   text(g, s.result || '', 640, 112, 15, '#e8e8e8', 'center', 500);
 
@@ -2192,7 +2543,7 @@ function drawSummary(g, s, view) {
   const avg = done.length ? fmt(done.reduce((t, r) => t + r.sec, 0) / done.length) : '—';
   text(g, `Average resolution time: ${avg}`, 170, 680, 14, '#b6f0a8', 'left', 700);
   if (lost && s.dungeon) {
-    const left = s.dungeon.deck.length + s.dungeon.active.filter((e) => e.c >= 0).length;
+    const left = s.dungeon.deck.filter((c) => c >= 0).length + s.dungeon.active.filter((e) => e.c >= 0).length;
     text(g, `Dungeon cards left: ${left} + the boss`, 170, 614, 14, '#ff9b8f', 'left', 700);
   }
 
@@ -2235,12 +2586,13 @@ function drawSummary(g, s, view) {
 function drawPreview(g, view) {
   if (view.local.mode) return;
   const h = topHit(view.local, view.pointer);
-  if (h?.previewCard) {
+  if (h?.previewCard != null) {
     // A player card drawn large, so it stays sharp.
-    const cw = 210;
-    const ch = (cw * CARD.h) / CARD.w;
+    const top = 8;
+    const ch = Math.min(420, H - top - 8);
+    const cw = (ch * CARD.w) / CARD.h;
     const x = clamp(view.pointer.x + 24, 8, W - cw - 8);
-    const y = clamp(view.pointer.y - ch / 2, 8, H - ch - 8);
+    const y = clamp(view.pointer.y - ch / 2, top, H - ch - 8);
     g.save();
     g.translate(x, y);
     g.scale(cw / CARD.w, cw / CARD.w);
@@ -2267,145 +2619,6 @@ function drawPreview(g, view) {
   g.shadowBlur = 0;
 }
 
-// ---------- Host terminal (the host presses ` to open it) ----------
-
-const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-// Finds one entry of [value, name] pairs: an exact name first, then a unique partial match.
-function findByName(list, query, what) {
-  const q = norm(query);
-  if (!q) throw new Error(`Name a ${what}.`);
-  const exact = list.find(([, n]) => norm(n) === q);
-  if (exact) return exact[0];
-  const part = list.filter(([, n]) => norm(n).includes(q));
-  const names = [...new Set(part.map(([, n]) => n))];
-  if (names.length === 1) return part[0][0];
-  if (!names.length) throw new Error(`No ${what} called "${query}".`);
-  throw new Error(`"${query}" matches several: ${names.slice(0, 8).join(', ')}${names.length > 8 ? ', …' : ''}`);
-}
-
-function needDungeon(s) {
-  if (s.phase !== 'dungeon' || !s.dungeon) throw new Error('Start a dungeon first.');
-  return s.dungeon;
-}
-
-// 1 = host, 2-5 = guests in the order they joined.
-function playerByNumber(s, arg) {
-  const n = Number(arg);
-  if (!Number.isInteger(n) || n < 1 || n > RULES.maxPlayers) throw new Error(`The player must be a number from 1 to ${RULES.maxPlayers} (1 is the host).`);
-  const id = s.order[n - 1];
-  if (!id) throw new Error(`There is no player ${n}.`);
-  if (s.players[id].spectator) throw new Error(`${s.players[id].name} is spectating.`);
-  return id;
-}
-
-// A card name ("Soothing Breeze"), a double ("Red, Blue" or "red+blue") or a color ("red" = that color's single-resource card).
-function findPlayerCard(query) {
-  const q = norm(query);
-  const color = COLOR_KEYS.find((k) => k === q || norm(COLORS[k].name) === q);
-  const sym = color ? SYMS.find((k) => RESOURCES[k].deck === color) : SYMBOL_NAMES[q];
-  if (sym && sym in CARD_INDEX) return CARD_INDEX[sym];
-  const list = CARDS.flatMap((c, i) => [[i, c.kind === 'res' ? symbolList(c.symbols) : c.name], [i, c.key]]);
-  return findByName(list, query, 'player card');
-}
-
-const COMMANDS = {
-  dungeoncard: {
-    aliases: ['dugeoncard'],
-    help: [
-      '/dungeoncard <card name> - open that Dungeon card as if flipped (everything open must be resolved to go on)',
-      '/dungeoncard defeat - defeat the oldest open Dungeon card',
-      '/dungeoncard boss - defeat every Dungeon card except the boss',
-      '/dungeoncard test - reset the timer and fill the Dungeon pile with only the Event cards',
-    ],
-    run(s, args, ctx) {
-      const d = needDungeon(s);
-      const arg = norm(args);
-      if (arg === 'defeat') {
-        if (!d.active.length) throw new Error('No Dungeon card is open.');
-        const name = entryCard(s, d.active[0]).name;
-        removeEntry(s, 0, ctx, 'host terminal');
-        return `Defeated ${name}.`;
-      }
-      if (arg === 'boss') {
-        let n = 0;
-        for (let i = d.active.length - 1; i >= 0; i--) if (d.active[i].c >= 0) removeEntry(s, i, ctx, 'host terminal'), n++;
-        while (d.deck.length) {
-          closeCardTime(d);
-          d.stats.cards.push({ c: d.deck.pop(), at: d.stats.t, sec: 0 });
-          d.cleared++;
-          n++;
-        }
-        d.toFlip = d.active.length ? 0 : 1;
-        addLog(s, 'The host cleared the way to the boss. Flip the Dungeon pile!');
-        return `Defeated ${n} Dungeon card${n === 1 ? '' : 's'}. Only the boss is left.`;
-      }
-      if (arg === 'test') {
-        const events = CHALLENGE_IDS.filter((c) => DUNGEON[c].type === 'event');
-        closeCardTime(d);
-        Object.assign(d, { active: [], deck: shuffle([...events]), total: events.length, cleared: 0, timeLeft: RULES.timeLimitSec, paused: false, toFlip: 1, idle: 0, bossPhase: 0 });
-        delete d.bossShown;
-        addLog(s, 'Test dungeon: the Dungeon pile now holds only Event cards.');
-        return `Timer reset. The Dungeon pile now has ${events.length} Event cards in random order.`;
-      }
-      const c = findByName(DUNGEON.map((card, i) => [i, card.name]), args, 'Dungeon card');
-      openEntry(s, c);
-      // Nothing more can be flipped until every open card is resolved.
-      d.toFlip = 0;
-      d.idle = 0;
-      closeCardTime(d);
-      d.stats.cards.push({ c, at: d.stats.t });
-      addLog(s, `The host opened ${DUNGEON[c].name}.`);
-      return `Opened ${DUNGEON[c].name} (${DUNGEON[c].type}).`;
-    },
-  },
-
-  playercard: {
-    help: '/playercard <player 1-5> <card name or color> <copies> - give that player extra copies, as if drawn',
-    run(s, args, ctx) {
-      needDungeon(s);
-      const words = args.trim().split(/\s+/);
-      if (words.length < 3) throw new Error('Usage: /playercard <player 1-5> <card name or color> <copies>');
-      const id = playerByNumber(s, words[0]);
-      const n = Number(words[words.length - 1]);
-      if (!Number.isInteger(n) || n < 1 || n > 50) throw new Error('Copies must be a whole number from 1 to 50.');
-      const c = findPlayerCard(words.slice(1, -1).join(' '));
-      const p = s.players[id];
-      for (let k = 0; k < n; k++) p.hand.push(c);
-      ctx.event('draw', { by: id, n });
-      return `Gave ${p.name} ${n} × ${cardName(c)}.`;
-    },
-  },
-
-  player: {
-    help: [
-      '/player defeat <player 1-5> - play all of their cards (hand, Draw and Discard piles) without resolving anything',
-      '/player reset <player 1-5> - reshuffle their deck and deal a new starting hand',
-    ],
-    run(s, args, ctx) {
-      const d = needDungeon(s);
-      const [sub = '', num] = args.trim().toLowerCase().split(/\s+/);
-      if (sub !== 'defeat' && sub !== 'reset') throw new Error('Usage: /player defeat <player 1-5> or /player reset <player 1-5>');
-      const id = playerByNumber(s, num);
-      const p = s.players[id];
-      if (sub === 'reset') {
-        dealPlayer(s, p, d.handSize);
-        ctx.event('draw', { by: id, n: p.hand.length });
-        addLog(s, `${p.name} starts over with a fresh deck.`);
-        return `${p.name} has a fresh deck and ${p.hand.length} cards in hand.`;
-      }
-      const all = [...p.hand, ...p.draw, ...p.discard];
-      p.hand = [];
-      p.draw = [];
-      p.discard = [];
-      Object.assign(p, PILE_RESET);
-      for (const c of all) throwCard(s, id, c);
-      addLog(s, `${p.name} threw every card on the table.`);
-      return `${p.name} played all ${all.length} cards.`;
-    },
-  },
-};
-
 // ---------- Game module ----------
 
 export default {
@@ -2413,7 +2626,7 @@ export default {
   name: '5 Min Cave Crawl',
   description: 'Co-op real-time dungeon crawl for 1-5 players: pick heroes, then play resource cards together to beat every door and the boss before the timer runs out.',
   config: { tickRate: 10, world: { width: W, height: H } },
-  commands: COMMANDS,
+  prepare: loadCardLayouts,
 
   createInitialState() {
     return { phase: 'heroes', bossIndex: 0, order: [], players: {}, trade: null, dungeon: null, log: [], result: null };
@@ -2451,7 +2664,7 @@ export default {
       p.owe = Math.min(p.owe || 0, owedCount(p));
       if (!p.owe) p.oweSym = null;
     }
-    if (!d.deck.length && d.active.length) d.toFlip = 0;
+    if (!d.deck.some((c) => c >= 0)) d.toFlip = 0;
     else if (!d.active.length) d.toFlip = Math.max(d.toFlip, 1);
     d.idle = d.toFlip > 0 ? round1(d.idle + dt) : 0;
     if (!d.paused) d.timeLeft = Math.max(0, round1(d.timeLeft - dt));
@@ -2467,6 +2680,7 @@ export default {
       if (!DUNGEON[e.c].choose || e.t <= 0) resolveEvent(s, d.active.indexOf(e), null, ctx);
     }
     settleEvents(s);
+    revealBoss(s);
     if (s.phase !== 'dungeon') return;
     if (d.timeLeft <= 0) lose(s, ctx, `Time ran out! ${bossCard(d.boss, d.bossShown || -1).name} wins this time.`);
     else if (ids.every((id) => !s.players[id].hand.length && !s.players[id].draw.length)) lose(s, ctx, 'The party ran out of cards!');
@@ -2508,11 +2722,6 @@ export default {
       if (!b.hero) b.swap = 'open';
       clearExtraConflicts(s);
       addLog(s, `${a.name} and ${b.name} traded heroes.`);
-    },
-
-    swapAnswer(s, id, { yes }) {
-      const p = s.players[id];
-      if (s.phase === 'heroes' && p?.swap === 'ask') p.swap = yes ? 'open' : 'no';
     },
 
     pickExtraDeck(s, id, { color }) {
@@ -2666,7 +2875,6 @@ export default {
     return fingers >= 4 && dir === 'up' && local.onSpace ? local.onSpace() ?? null : null;
   },
 
-  // Space discards your whole hand when the last render allowed it (see drawMyArea).
   keyAction(code, { local }) {
     return code === 'Space' && local.onSpace ? local.onSpace() ?? null : null;
   },
@@ -2674,9 +2882,15 @@ export default {
   onEvent(type, data, local) {
     const now = performance.now();
     if (type === 'toast' && (!data.to || data.to === local.me)) (local.toasts ||= []).push({ text: data.text, at: now });
+    if (type === 'bossDestroy') {
+      local.bossDestroy = { at: now, image: data.image, name: data.name, frags: bossDestroyFrags(340, 246) };
+    }
     if (type === 'shatter') {
       const pos = local.cardPos?.[data.e.id];
-      (local.shatters ||= []).push({ ...data, x: pos?.x ?? 660 + data.k * 168, y: pos?.y ?? ROW_Y, s: pos?.s ?? 1, at: now, frags: shatterFrags() });
+      const fallback = data.e.c < 0
+        ? { x: DECK.x, y: DECK.y, sx: DECK.w / SHATTER.w, sy: DECK.h / SHATTER.h }
+        : { x: 660 + data.k * 110, y: ROW_Y, s: 1 };
+      (local.shatters ||= []).push({ ...data, ...(pos || fallback), at: now, frags: shatterFrags() });
     }
     if (type === 'doh' || type === 'discard' || type === 'draw') {
       const fx = { type, ...data, at: now };

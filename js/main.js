@@ -19,10 +19,6 @@ const el = {
   role: $('role-badge'),
   leave: $('leave-btn'),
   canvas: $('canvas'),
-  terminal: $('terminal'),
-  termLog: $('term-log'),
-  termForm: $('term-form'),
-  termInput: $('term-input'),
 };
 
 let session = null;
@@ -73,6 +69,12 @@ el.hostBtn.addEventListener('click', async () => {
   const name = playerName();
   const game = GAMES[el.gameSelect.value];
   setBusy(true, 'Creating room…');
+  try {
+    await game.prepare?.();
+  } catch (err) {
+    setBusy(false, `Could not prepare game: ${err.message}`);
+    return;
+  }
   for (let attempt = 0; attempt < 3; attempt++) {
     const net = new Network();
     try {
@@ -116,6 +118,7 @@ async function joinRoom(autoName) {
     });
     const game = GAMES[welcome.gameId];
     if (!game) throw new Error(`Host is running unknown game "${welcome.gameId}". Update your copy of the game.`);
+    await game.prepare?.();
     enterGame(code, game, false);
     session = new GameSession({ game, net, canvas: el.canvas, name: welcome.name || name, ui, welcome });
     setBusy(false);
@@ -182,7 +185,6 @@ function enterGame(code, game, isHost) {
 function leaveGame(reason = '') {
   session?.destroy();
   session = null;
-  toggleTerminal(false);
   el.game.classList.add('hidden');
   el.lobby.classList.remove('hidden');
   el.roomInput.value = roomCode;
@@ -208,55 +210,3 @@ const ui = {
     leaveGame(reason);
   },
 };
-
-// ---------- Host terminal (` toggles it; commands come from the game's `commands`) ----------
-
-const termHistory = [];
-let termAt = 0;
-
-function termPrint(text, className) {
-  const line = document.createElement('div');
-  if (className) line.className = className;
-  line.textContent = text;
-  el.termLog.append(line);
-  while (el.termLog.children.length > 300) el.termLog.firstChild.remove();
-  el.termLog.scrollTop = el.termLog.scrollHeight;
-}
-
-function toggleTerminal(open = el.terminal.classList.contains('hidden')) {
-  el.terminal.classList.toggle('hidden', !open);
-  if (open) {
-    if (!el.termLog.children.length) termPrint('Host terminal. Type /help for the commands.');
-    el.termInput.focus();
-  } else if (session) el.canvas.focus();
-}
-
-window.addEventListener('keydown', (e) => {
-  const open = !el.terminal.classList.contains('hidden');
-  if (open && e.key === 'Escape') return e.preventDefault(), toggleTerminal(false);
-  if (e.key !== '`' && e.code !== 'Backquote') return;
-  if (!session?.isHost || el.game.classList.contains('hidden')) return;
-  // Let ` be typed in other text fields.
-  if (e.target !== el.termInput && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-  e.preventDefault();
-  toggleTerminal();
-});
-
-el.termInput.addEventListener('keydown', (e) => {
-  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-  e.preventDefault();
-  termAt = Math.max(0, Math.min(termHistory.length, termAt + (e.key === 'ArrowUp' ? -1 : 1)));
-  el.termInput.value = termHistory[termAt] ?? '';
-});
-
-el.termForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const line = el.termInput.value.trim();
-  el.termInput.value = '';
-  if (!line || !session) return;
-  if (termHistory[termHistory.length - 1] !== line) termHistory.push(line);
-  termAt = termHistory.length;
-  termPrint(`> ${line}`, 'cmd');
-  const reply = session.runCommand(line);
-  termPrint(reply.text, reply.ok ? '' : 'err');
-});

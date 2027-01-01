@@ -1,0 +1,3180 @@
+{
+  "version": 1,
+  "cards": {
+    "blue": [
+      {
+        "savedAt": "2027-01-01T04:09:56.519Z",
+        "components": {
+          "corner0": {
+            "x": 0,
+            "y": -29,
+            "scale": 1,
+            "rotation": 0
+          },
+          "corner1": {
+            "x": 0,
+            "y": 29,
+            "scale": 1,
+            "rotation": 0
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#1e608f"
+          },
+          "symbol1": {
+            "x": -28,
+            "y": -28,
+            "scale": 0.5644739300537771,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "blue",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 28,
+            "y": 28,
+            "scale": 0.5644739300537771,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "blue",
+            "mate": "symbol1",
+            "mirrored": true
+          }
+        }
+      }
+    ],
+    "purple": [
+      {
+        "savedAt": "2027-01-01T04:44:02.736Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "purple"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "purple"
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1.0408348457350274,
+            "rotation": 0,
+            "kind": "image",
+            "code": "purple"
+          },
+          "symbol2": {
+            "x": -28,
+            "y": -28,
+            "scale": 0.5644739300537771,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "purple",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": 28,
+            "y": 28,
+            "scale": 0.5644739300537771,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "purple",
+            "mate": "symbol2",
+            "mirrored": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#741a68"
+          }
+        }
+      }
+    ],
+    "red": [
+      {
+        "savedAt": "2027-01-01T04:50:28.808Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1.1553764794762025,
+            "rotation": 0,
+            "kind": "image",
+            "code": "red"
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#a31e0f"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "red"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "red"
+          },
+          "symbol2": {
+            "x": -28,
+            "y": -28,
+            "scale": 0.5644739300537771,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": 28,
+            "y": 28,
+            "scale": 0.5644739300537771,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol2",
+            "mirrored": true
+          }
+        }
+      }
+    ],
+    "yellow": [
+      {
+        "savedAt": "2027-01-01T04:50:28.808Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "yellow"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "yellow"
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1.13537710255019,
+            "rotation": 0,
+            "kind": "image",
+            "code": "yellow"
+          },
+          "symbol2": {
+            "x": -28,
+            "y": -28,
+            "scale": 0.5644739300537771,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "yellow",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": 28,
+            "y": 28,
+            "scale": 0.5644739300537771,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "yellow",
+            "mate": "symbol2",
+            "mirrored": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5
+          }
+        }
+      }
+    ],
+    "green": [
+      {
+        "savedAt": "2027-01-01T04:50:28.808Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "image",
+            "code": "green"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "green"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "green"
+          },
+          "symbol2": {
+            "x": -28,
+            "y": -28,
+            "scale": 0.5644739300537771,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "green",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": 28,
+            "y": 28,
+            "scale": 0.5644739300537771,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "green",
+            "mate": "symbol2",
+            "mirrored": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#719f0f"
+          }
+        }
+      }
+    ],
+    "blue+blue": [
+      {
+        "savedAt": "2027-01-01T05:05:59.011Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -29,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "blue"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 29,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "blue"
+          },
+          "symbol4": {
+            "x": -32,
+            "y": -32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "blue",
+            "mate": "symbol5",
+            "mirrored": false
+          },
+          "symbol5": {
+            "x": 32,
+            "y": 32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "blue",
+            "mate": "symbol4",
+            "mirrored": true
+          },
+          "symbol6": {
+            "x": -32,
+            "y": -10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "blue",
+            "mate": "symbol7",
+            "mirrored": false
+          },
+          "symbol7": {
+            "x": 32,
+            "y": 10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "blue",
+            "mate": "symbol6",
+            "mirrored": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#1e608f"
+          },
+          "symbol2": {
+            "x": 5.790922998470094,
+            "y": 18.881506747738378,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "image",
+            "code": "blue",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": -5.790922998470094,
+            "y": -18.881506747738378,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "image",
+            "code": "blue",
+            "mate": "symbol2",
+            "mirrored": true
+          }
+        }
+      }
+    ],
+    "yellow+yellow": [
+      {
+        "savedAt": "2027-01-01T05:05:59.011Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "yellow"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "yellow"
+          },
+          "symbol4": {
+            "x": -32,
+            "y": -32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "yellow",
+            "mate": "symbol5",
+            "mirrored": false
+          },
+          "symbol5": {
+            "x": 32,
+            "y": 32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "yellow",
+            "mate": "symbol4",
+            "mirrored": true
+          },
+          "symbol6": {
+            "x": -32,
+            "y": -10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "yellow",
+            "mate": "symbol7",
+            "mirrored": false
+          },
+          "symbol7": {
+            "x": 32,
+            "y": 10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "yellow",
+            "mate": "symbol6",
+            "mirrored": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5
+          },
+          "symbol2": {
+            "x": 10.24134254322935,
+            "y": 15.322260121607568,
+            "scale": 1.0321610023183545,
+            "rotation": 0,
+            "kind": "image",
+            "code": "yellow",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": -10.24134254322935,
+            "y": -15.322260121607568,
+            "scale": 1.0321610023183545,
+            "rotation": 0,
+            "kind": "image",
+            "code": "yellow",
+            "mate": "symbol2",
+            "mirrored": true
+          }
+        }
+      }
+    ],
+    "red+red": [
+      {
+        "savedAt": "2027-01-01T05:05:59.011Z",
+        "components": {
+          "symbol0": {
+            "x": 0.29669463631726306,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "red"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "red"
+          },
+          "symbol2": {
+            "x": 12.021510361132982,
+            "y": 11.763013495476784,
+            "scale": 0.9548565946084316,
+            "rotation": 0,
+            "kind": "image",
+            "code": "red",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": -12.021510361132982,
+            "y": -11.763013495476784,
+            "scale": 0.9548565946084316,
+            "rotation": 0,
+            "kind": "image",
+            "code": "red",
+            "mate": "symbol2",
+            "mirrored": true
+          },
+          "symbol4": {
+            "x": -32,
+            "y": -32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol5",
+            "mirrored": false
+          },
+          "symbol5": {
+            "x": 32,
+            "y": 32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol4",
+            "mirrored": true
+          },
+          "symbol6": {
+            "x": -32,
+            "y": -10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol7",
+            "mirrored": false
+          },
+          "symbol7": {
+            "x": 32,
+            "y": 10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol6",
+            "mirrored": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#a31e0f"
+          }
+        }
+      }
+    ],
+    "purple+purple": [
+      {
+        "savedAt": "2027-01-01T05:05:59.011Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#741a68"
+          },
+          "symbol2": {
+            "x": 10.834731815863876,
+            "y": 17.101883434672953,
+            "scale": 1.0408348457350274,
+            "rotation": 0,
+            "kind": "image",
+            "code": "purple",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": -10.834731815863876,
+            "y": -17.101883434672953,
+            "scale": 1.0408348457350274,
+            "rotation": 0,
+            "kind": "image",
+            "code": "purple",
+            "mate": "symbol2",
+            "mirrored": true
+          },
+          "symbol4": {
+            "x": -32,
+            "y": -32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "purple",
+            "mate": "symbol5",
+            "mirrored": false
+          },
+          "symbol5": {
+            "x": 32,
+            "y": 32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "purple",
+            "mate": "symbol4",
+            "mirrored": true
+          },
+          "symbol6": {
+            "x": -32,
+            "y": -10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "purple",
+            "mate": "symbol7",
+            "mirrored": false
+          },
+          "symbol7": {
+            "x": 32,
+            "y": 10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "purple",
+            "mate": "symbol6",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "purple"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "purple"
+          }
+        }
+      }
+    ],
+    "green+green": [
+      {
+        "savedAt": "2027-01-01T05:05:59.011Z",
+        "components": {
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#719f0f"
+          },
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol2": {
+            "x": 11.428121088498298,
+            "y": 17.398487320183833,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "image",
+            "code": "green",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": -11.428121088498298,
+            "y": -17.398487320183833,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "image",
+            "code": "green",
+            "mate": "symbol2",
+            "mirrored": true
+          },
+          "symbol4": {
+            "x": -32,
+            "y": -32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "green",
+            "mate": "symbol5",
+            "mirrored": false
+          },
+          "symbol5": {
+            "x": 32,
+            "y": 32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "green",
+            "mate": "symbol4",
+            "mirrored": true
+          },
+          "symbol6": {
+            "x": -32,
+            "y": -10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "green",
+            "mate": "symbol7",
+            "mirrored": false
+          },
+          "symbol7": {
+            "x": 32,
+            "y": 10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "green",
+            "mate": "symbol6",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "green"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.536742587021912,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "green"
+          }
+        }
+      }
+    ],
+    "red+purple": [
+      {
+        "savedAt": "2027-01-01T05:05:59.011Z",
+        "components": {
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -0.29660388551090733,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#a31e0f"
+          },
+          "symbol2": {
+            "x": -10,
+            "y": 30,
+            "scale": 1,
+            "rotation": -3.1415926535897936,
+            "kind": "image",
+            "code": "purple"
+          },
+          "symbol3": {
+            "x": 15,
+            "y": -45,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "image",
+            "code": "red"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.30769230769232,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "purple",
+            "color": "#d12927"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.30769230769232,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "purple",
+            "color": "#d12927"
+          },
+          "symbol4": {
+            "x": -32,
+            "y": -32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol5",
+            "mirrored": false
+          },
+          "symbol5": {
+            "x": 32,
+            "y": 32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol4",
+            "mirrored": true
+          },
+          "symbol6": {
+            "x": -32,
+            "y": -10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "purple",
+            "mate": "symbol7",
+            "mirrored": false
+          },
+          "symbol7": {
+            "x": 32,
+            "y": 10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "purple",
+            "mate": "symbol6",
+            "mirrored": true
+          }
+        }
+      }
+    ],
+    "red+green": [
+      {
+        "savedAt": "2027-01-01T14:16:27.934Z",
+        "components": {
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#a31e0f"
+          },
+          "symbol2": {
+            "x": 10,
+            "y": -45,
+            "scale": 1.1100478468899522,
+            "rotation": -6.2831853071795845,
+            "kind": "image",
+            "code": "red"
+          },
+          "symbol3": {
+            "x": -10,
+            "y": 40,
+            "scale": 1.0472776809067135,
+            "rotation": -3.1415926535897936,
+            "kind": "image",
+            "code": "green"
+          },
+          "symbol4": {
+            "x": -32,
+            "y": -32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "green",
+            "mate": "symbol5",
+            "mirrored": false
+          },
+          "symbol5": {
+            "x": 32,
+            "y": 32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "green",
+            "mate": "symbol4",
+            "mirrored": true
+          },
+          "symbol6": {
+            "x": -32,
+            "y": -10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol7",
+            "mirrored": false
+          },
+          "symbol7": {
+            "x": 32,
+            "y": 10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol6",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -28.77094972067041,
+            "scale": 1,
+            "rotation": 0
+          },
+          "corner1": {
+            "x": 0,
+            "y": 28.77094972067041,
+            "scale": 1,
+            "rotation": 0
+          }
+        }
+      }
+    ],
+    "red+blue": [
+      {
+        "savedAt": "2027-01-01T14:16:27.936Z",
+        "components": {
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#a31e0f"
+          },
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol2": {
+            "x": 10,
+            "y": -45,
+            "scale": 1.1100478468899522,
+            "rotation": -6.2831853071795845,
+            "kind": "image",
+            "code": "red"
+          },
+          "symbol3": {
+            "x": -13.4826850864587,
+            "y": 42.49814622571554,
+            "scale": 0.8655187445510026,
+            "rotation": 0,
+            "kind": "image",
+            "code": "blue"
+          },
+          "symbol4": {
+            "x": -32,
+            "y": -32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "blue",
+            "mate": "symbol5",
+            "mirrored": false
+          },
+          "symbol5": {
+            "x": 32,
+            "y": 32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "blue",
+            "mate": "symbol4",
+            "mirrored": true
+          },
+          "symbol6": {
+            "x": -32,
+            "y": -10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol7",
+            "mirrored": false
+          },
+          "symbol7": {
+            "x": 32,
+            "y": 10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol6",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -28.77094972067041,
+            "scale": 1,
+            "rotation": 0
+          },
+          "corner1": {
+            "x": 0,
+            "y": 28.77094972067041,
+            "scale": 1,
+            "rotation": 0
+          }
+        }
+      }
+    ],
+    "red+yellow": [
+      {
+        "savedAt": "2027-01-01T14:16:27.936Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "color": "#a31e0f",
+            "roundness": 5
+          },
+          "symbol2": {
+            "x": 10,
+            "y": -45,
+            "scale": 1.1100478468899522,
+            "rotation": -6.2831853071795845,
+            "kind": "image",
+            "code": "red"
+          },
+          "symbol3": {
+            "x": -32,
+            "y": -32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol4",
+            "mirrored": false
+          },
+          "symbol4": {
+            "x": 32,
+            "y": 32,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "red",
+            "mate": "symbol3",
+            "mirrored": true
+          },
+          "symbol5": {
+            "x": -15,
+            "y": 40,
+            "scale": 0.9826901643911953,
+            "rotation": 3.1415926535897936,
+            "kind": "image",
+            "code": "yellow"
+          },
+          "symbol6": {
+            "x": -32,
+            "y": -10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "yellow",
+            "mate": "symbol7",
+            "mirrored": false
+          },
+          "symbol7": {
+            "x": 32,
+            "y": 10,
+            "scale": 0.4240976183724846,
+            "rotation": 0,
+            "kind": "circle",
+            "code": "yellow",
+            "mate": "symbol6",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -28.77094972067041,
+            "scale": 1,
+            "rotation": 0
+          },
+          "corner1": {
+            "x": 0,
+            "y": 28.77094972067041,
+            "scale": 1,
+            "rotation": 0
+          }
+        }
+      }
+    ],
+    "back:red": [
+      {
+        "savedAt": "2027-01-01T14:16:27.936Z",
+        "components": {
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "color": "#a31e0f",
+            "roundness": 6
+          }
+        }
+      }
+    ],
+    "back:yellow": [
+      {
+        "savedAt": "2027-01-01T14:16:27.936Z",
+        "components": {
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "color": "#d9a21b"
+          }
+        }
+      }
+    ],
+    "magicBomb": [
+      {
+        "savedAt": "2027-01-01T15:26:17.448Z",
+        "components": {
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "symbol0": {
+            "x": 59.5,
+            "y": -67,
+            "scale": 1.0355501575586588,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol5": {
+            "x": 0,
+            "y": -36,
+            "scale": 0.6209213230591548,
+            "rotation": 0,
+            "kind": "image",
+            "code": "gem",
+            "source": "action"
+          },
+          "symbol6": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "gem",
+            "source": "action",
+            "mate": "symbol7",
+            "mirrored": false
+          },
+          "symbol7": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "gem",
+            "source": "action",
+            "mate": "symbol6",
+            "mirrored": true
+          },
+          "body": {
+            "x": 20,
+            "y": -20,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Counts as one of each resource",
+            "width": 30,
+            "height": 80,
+            "bold": false,
+            "hidden": true,
+            "fontSize": 9
+          },
+          "title": {
+            "x": 2,
+            "y": 14,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Mana Gem",
+            "width": 84,
+            "height": 15,
+            "bold": true,
+            "hidden": true,
+            "fontSize": 14
+          },
+          "symbol4": {
+            "x": -16,
+            "y": -56,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol2": {
+            "x": 5.5,
+            "y": -35,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol1": {
+            "x": -17.5,
+            "y": -67,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "symbol3": {
+            "x": 0.5,
+            "y": 1,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true
+          },
+          "text0": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "MANA GEM",
+            "width": 80,
+            "height": 15,
+            "bold": true,
+            "fontSize": 9
+          },
+          "text1": {
+            "x": 0,
+            "y": 22,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Counts as one of each resource",
+            "width": 80,
+            "height": 25,
+            "bold": false,
+            "fontSize": 9
+          },
+          "text2": {
+            "x": 0,
+            "y": 46,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "(Purple, Blue, Red, etc.)",
+            "width": 70,
+            "height": 25,
+            "bold": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "fireball": [
+      {
+        "savedAt": "2027-01-01T15:26:17.448Z",
+        "components": {
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "color": "#000000",
+            "roundness": 5
+          },
+          "symbol0": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "wolf-white",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": false
+          },
+          "symbol1": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "wolf-white",
+            "source": "action",
+            "mate": "symbol0",
+            "mirrored": true
+          },
+          "body": {
+            "x": 0,
+            "y": 11,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Defeat a Monster",
+            "bold": false,
+            "hidden": true,
+            "fontSize": 9
+          },
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Banish",
+            "bold": true,
+            "fontSize": 14
+          },
+          "symbol3": {
+            "x": 2,
+            "y": -36,
+            "scale": 0.7513148009015777,
+            "rotation": 0,
+            "kind": "image",
+            "code": "counter-spell",
+            "source": "action",
+            "color": "#8039ea"
+          },
+          "symbol2": {
+            "x": 0,
+            "y": -36,
+            "scale": 0.35049389948139215,
+            "rotation": 0,
+            "kind": "image",
+            "code": "posion",
+            "source": "action",
+            "color": "#1d00fa"
+          },
+          "symbol4": {
+            "x": 0,
+            "y": 28,
+            "scale": 0.23939204936916333,
+            "rotation": 0,
+            "kind": "image",
+            "code": "wolf-black",
+            "source": "action"
+          },
+          "text0": {
+            "x": 0,
+            "y": 18,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Defeat a Monster",
+            "width": 80,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "text1": {
+            "x": -10,
+            "y": 30,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "( ",
+            "width": 15,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "text2": {
+            "x": 10,
+            "y": 30,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": ")",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "cancel": [
+      {
+        "savedAt": "2027-01-01T15:26:17.448Z",
+        "components": {
+          "symbol0": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "counter-spell",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": false
+          },
+          "symbol1": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "counter-spell",
+            "source": "action",
+            "mate": "symbol0",
+            "mirrored": true
+          },
+          "symbol2": {
+            "x": 0,
+            "y": -36,
+            "scale": 0.6209213230591548,
+            "rotation": 0,
+            "kind": "image",
+            "code": "counter-spell",
+            "source": "action"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Counter Spell",
+            "bold": true,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": 11,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 50,
+            "kind": "text",
+            "text": "Skip an Event without resolving it",
+            "bold": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "smite": [
+      {
+        "savedAt": "2027-01-01T15:26:17.448Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": -36,
+            "scale": 0.7513148009015774,
+            "rotation": 0,
+            "kind": "image",
+            "code": "light-smite",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "wolf-white",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "wolf-white",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          },
+          "symbol3": {
+            "x": 0,
+            "y": 28,
+            "scale": 0.23939204936916333,
+            "rotation": 0,
+            "kind": "image",
+            "code": "wolf-black",
+            "source": "action"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Light Smite",
+            "bold": true,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": 11,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Defeat a Monster",
+            "bold": false,
+            "hidden": true,
+            "fontSize": 9
+          },
+          "text0": {
+            "x": -12,
+            "y": 30,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "(",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "text1": {
+            "x": 10,
+            "y": 30,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": ")",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "text2": {
+            "x": 0,
+            "y": 18,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Defeat a Monster",
+            "width": 80,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "mightyLeap": [
+      {
+        "savedAt": "2027-01-01T15:26:17.448Z",
+        "components": {
+          "body": {
+            "x": 0,
+            "y": 1,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true,
+            "kind": "text",
+            "text": "Defeat an Obstacle",
+            "bold": false,
+            "width": 84,
+            "height": 126,
+            "fontSize": 9
+          },
+          "text0": {
+            "x": 0,
+            "y": 18,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Defeat an Obstacle",
+            "width": 90,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -36,
+            "scale": 0.6209213230591548,
+            "rotation": 0,
+            "kind": "image",
+            "code": "burn-down",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 28,
+            "scale": 0.23939204936916333,
+            "rotation": 0,
+            "kind": "image",
+            "code": "mountain-black",
+            "source": "action"
+          },
+          "symbol2": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "mountain-white",
+            "source": "action",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "mountain-white",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "text1": {
+            "x": -12,
+            "y": 30,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "(",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "text2": {
+            "x": 12,
+            "y": 30,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": ")",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Burn Down",
+            "bold": true,
+            "fontSize": 14
+          }
+        }
+      }
+    ],
+    "sprint": [
+      {
+        "savedAt": "2027-01-01T15:26:17.449Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": -36,
+            "scale": 0.9090909090909088,
+            "rotation": 0,
+            "kind": "image",
+            "code": "blink",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 28,
+            "scale": 0.23939204936916333,
+            "rotation": 0,
+            "kind": "image",
+            "code": "mountain-black",
+            "source": "action"
+          },
+          "symbol2": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "mountain-white",
+            "source": "action",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "mountain-white",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "text0": {
+            "x": -12,
+            "y": 30,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "(",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "text1": {
+            "x": 12,
+            "y": 30,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": ")",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Blink",
+            "bold": true,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": -7,
+            "scale": 1,
+            "rotation": 0,
+            "width": 90,
+            "height": 15,
+            "kind": "text",
+            "text": "Defeat an Obstacle",
+            "bold": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "backstab": [
+      {
+        "savedAt": "2027-01-01T15:26:17.449Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": -36,
+            "scale": 0.7513148009015774,
+            "rotation": 0,
+            "kind": "image",
+            "code": "posion",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": 0,
+            "y": 28,
+            "scale": 0.17980213807276155,
+            "rotation": 0,
+            "kind": "image",
+            "code": "person-black",
+            "source": "action"
+          },
+          "symbol2": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3319989737303924,
+            "rotation": 0,
+            "kind": "image",
+            "code": "person-white",
+            "source": "action",
+            "mate": "symbol3",
+            "mirrored": false
+          },
+          "symbol3": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3319989737303924,
+            "rotation": 0,
+            "kind": "image",
+            "code": "person-white",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "text0": {
+            "x": -10,
+            "y": 32,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "(",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "text1": {
+            "x": 10,
+            "y": 32,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": ")",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Poison",
+            "bold": true,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": -7,
+            "scale": 1,
+            "rotation": 0,
+            "width": 90,
+            "height": 15,
+            "kind": "text",
+            "text": "Defeat a Person",
+            "bold": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "donation": [
+      {
+        "savedAt": "2027-01-01T15:26:17.449Z",
+        "components": {
+          "body": {
+            "x": -2,
+            "y": 5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 90,
+            "height": 15,
+            "kind": "text",
+            "text": "Give your hand to another player.",
+            "bold": false,
+            "hidden": true,
+            "fontSize": 9
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -38,
+            "scale": 0.7259457297023032,
+            "rotation": 0,
+            "kind": "image",
+            "code": "magnet",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": -32,
+            "y": -30,
+            "scale": 0.3078718550344223,
+            "rotation": 0,
+            "kind": "image",
+            "code": "magnet",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 32,
+            "y": 30,
+            "scale": 0.3078718550344223,
+            "rotation": 0,
+            "kind": "image",
+            "code": "magnet",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Magnetism",
+            "bold": true,
+            "fontSize": 14
+          },
+          "text0": {
+            "x": 0,
+            "y": 32,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Give your hand to another player.",
+            "width": 80,
+            "height": 40,
+            "bold": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "steal": [
+      {
+        "savedAt": "2027-01-01T15:26:17.449Z",
+        "components": {
+          "body": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true,
+            "kind": "text",
+            "text": "Steal another player's hand (add it to your own)",
+            "bold": false,
+            "width": 84,
+            "height": 126,
+            "fontSize": 9
+          },
+          "text0": {
+            "x": 0,
+            "y": 32,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Steal another player's hand.",
+            "width": 80,
+            "height": 40,
+            "bold": false,
+            "fontSize": 9
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -38,
+            "scale": 0.6830134553650703,
+            "rotation": 0,
+            "kind": "image",
+            "code": "telekinesis",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": -32,
+            "y": -30,
+            "scale": 0.35049389948139215,
+            "rotation": 0,
+            "kind": "image",
+            "code": "telekinesis-small",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 32,
+            "y": 30,
+            "scale": 0.35049389948139215,
+            "rotation": 0,
+            "kind": "image",
+            "code": "telekinesis-small",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Telekinesis",
+            "bold": true,
+            "fontSize": 14
+          },
+          "text1": {
+            "x": 0,
+            "y": 42,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "(Add it to your own.)",
+            "width": 80,
+            "height": 10,
+            "bold": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "snipe": [
+      {
+        "savedAt": "2027-01-01T15:26:17.449Z",
+        "components": {
+          "symbol0": {
+            "x": 0,
+            "y": -36,
+            "scale": 0.7513148009015774,
+            "rotation": 0,
+            "kind": "image",
+            "code": "gust-storm",
+            "source": "action"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "text0": {
+            "x": -10,
+            "y": 32,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "(",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "text1": {
+            "x": 10,
+            "y": 32,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": ")",
+            "width": 10,
+            "height": 15,
+            "bold": false,
+            "fontSize": 9
+          },
+          "symbol3": {
+            "x": 0,
+            "y": 28,
+            "scale": 0.17980213807276155,
+            "rotation": 0,
+            "kind": "image",
+            "code": "person-black",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3319989737303924,
+            "rotation": 0,
+            "kind": "image",
+            "code": "person-white",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3319989737303924,
+            "rotation": 0,
+            "kind": "image",
+            "code": "person-white",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          },
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Gust Storm",
+            "bold": true,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": -7,
+            "scale": 1,
+            "rotation": 0,
+            "width": 90,
+            "height": 15,
+            "kind": "text",
+            "text": "Defeat a Person",
+            "bold": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "wild": [
+      {
+        "savedAt": "2027-01-01T15:26:17.449Z",
+        "components": {
+          "body": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "hidden": true,
+            "kind": "text",
+            "text": "Counts as any resource you choose",
+            "bold": false,
+            "width": 84,
+            "height": 126,
+            "fontSize": 9
+          },
+          "text0": {
+            "x": 0,
+            "y": 22,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Count as any resource",
+            "width": 80,
+            "height": 25,
+            "bold": false,
+            "fontSize": 9
+          },
+          "text1": {
+            "x": 0,
+            "y": 46,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "(Purple, Blue, Red, etc.)",
+            "width": 70,
+            "height": 25,
+            "bold": false,
+            "fontSize": 9
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -38,
+            "scale": 1.0999999999999999,
+            "rotation": 0,
+            "kind": "image",
+            "code": "life-stream",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "life-stream",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "life-stream",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000500"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "width": 80,
+            "height": 15,
+            "kind": "text",
+            "text": "Life Stream",
+            "bold": true,
+            "fontSize": 14
+          }
+        }
+      }
+    ],
+    "holyHandGrenade": [
+      {
+        "savedAt": "2027-01-01T15:26:17.447Z",
+        "components": {
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Miracle",
+            "width": 80,
+            "height": 15,
+            "bold": true,
+            "isTitle": true,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": 13,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Defeat ANY Door Card, Mini Boss, Event or Boss",
+            "width": 80,
+            "height": 50,
+            "bold": false,
+            "isTitle": false,
+            "fontSize": 9,
+            "hidden": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -38,
+            "scale": 0.8264462809917352,
+            "rotation": 0,
+            "kind": "image",
+            "code": "miracle",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "miracle",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "miracle",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "text0": {
+            "x": 0,
+            "y": 34,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Defeat ANY **Door Card**, **Mini Boss**, **Event **or **Boss**.",
+            "width": 80,
+            "height": 40,
+            "bold": false,
+            "isTitle": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "heal": [
+      {
+        "savedAt": "2027-01-01T16:32:36.609Z",
+        "components": {
+          "title": {
+            "x": 0,
+            "y": 64.5,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Heal",
+            "bold": true,
+            "width": 80,
+            "height": 15,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": 11,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Choose a player. They put their discard pile back on top of their draw pile",
+            "bold": false,
+            "width": 70,
+            "height": 60,
+            "fontSize": 9,
+            "isTitle": false
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -44,
+            "scale": 0.7513148009015774,
+            "rotation": 0,
+            "kind": "image",
+            "code": "heal",
+            "source": "action"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "symbol1": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "heal",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "heal",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          }
+        }
+      }
+    ],
+    "healthPotion": [
+      {
+        "savedAt": "2027-01-01T15:43:01.949Z",
+        "components": {
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Mass Heal",
+            "bold": true,
+            "width": 80,
+            "height": 15,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": 21,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "All players draw 3 cards from the discard pile",
+            "bold": false,
+            "width": 80,
+            "height": 60,
+            "fontSize": 9
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -40,
+            "scale": 0.8264462809917352,
+            "rotation": 0,
+            "kind": "image",
+            "code": "mass-heal",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "mass-heal",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "mass-heal",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          }
+        }
+      }
+    ],
+    "divineShield": [
+      {
+        "savedAt": "2027-01-01T16:25:56.829Z",
+        "components": {
+          "title": {
+            "x": 0,
+            "y": 64.5,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Light Shield",
+            "bold": true,
+            "width": 80,
+            "height": 15,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Pause time until someone plays a card. All players draw 1 card",
+            "bold": false,
+            "width": 84,
+            "height": 126,
+            "fontSize": 9,
+            "hidden": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 5,
+            "color": "#000000"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -41,
+            "scale": 0.7513148009015774,
+            "rotation": 0,
+            "kind": "image",
+            "code": "light-shield",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "light-shield",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "light-shield",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          },
+          "text0": {
+            "x": 0,
+            "y": 29,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "**Pause time** until someone plays a card.",
+            "width": 80,
+            "height": 40,
+            "bold": false,
+            "isTitle": false,
+            "fontSize": 8
+          },
+          "text1": {
+            "x": -1.6318204997450252,
+            "y": 56,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "All players **draw 1 card**.",
+            "width": 75,
+            "height": 40,
+            "bold": false,
+            "isTitle": false,
+            "fontSize": 8
+          }
+        }
+      }
+    ],
+    "enrage": [
+      {
+        "savedAt": "2027-01-01T16:29:40.292Z",
+        "components": {
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Warmth",
+            "bold": true,
+            "width": 80,
+            "height": 15,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Choose 2 players to draw 3 cards each",
+            "bold": false,
+            "width": 84,
+            "height": 126,
+            "fontSize": 9,
+            "hidden": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "roundness": 4,
+            "color": "#0a0100"
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -37,
+            "scale": 0.9999999999999998,
+            "rotation": 0,
+            "kind": "image",
+            "code": "warmth",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": -30,
+            "y": -30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "warmth",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 30,
+            "y": 30,
+            "scale": 0.3855432894295314,
+            "rotation": 0,
+            "kind": "image",
+            "code": "warmth",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          },
+          "text0": {
+            "x": 0,
+            "y": 46,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Choose 2 players to **draw 3 cards each**.",
+            "width": 80,
+            "height": 60,
+            "bold": false,
+            "isTitle": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ],
+    "healingHerbs": [
+      {
+        "savedAt": "2027-01-01T16:32:36.610Z",
+        "components": {
+          "title": {
+            "x": 0,
+            "y": 69.5,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Soothing Breeze",
+            "bold": true,
+            "width": 80,
+            "height": 15,
+            "fontSize": 14
+          },
+          "body": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Choose a player to draw 4 cards from their discard pile",
+            "bold": false,
+            "width": 84,
+            "height": 126,
+            "fontSize": 9,
+            "hidden": true
+          },
+          "border": {
+            "x": 0,
+            "y": 0,
+            "scale": 1,
+            "rotation": 0,
+            "color": "#000000",
+            "roundness": 5
+          },
+          "corner0": {
+            "x": 0,
+            "y": -24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "corner1": {
+            "x": 0,
+            "y": 24.334710656688095,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "corner",
+            "code": "black"
+          },
+          "symbol0": {
+            "x": 0,
+            "y": -38,
+            "scale": 0.9999999999999998,
+            "rotation": 0,
+            "kind": "image",
+            "code": "soothing-breeze",
+            "source": "action"
+          },
+          "symbol1": {
+            "x": -32,
+            "y": -30,
+            "scale": 0.35049389948139215,
+            "rotation": 0,
+            "kind": "image",
+            "code": "soothing-breeze",
+            "source": "action",
+            "mate": "symbol2",
+            "mirrored": false
+          },
+          "symbol2": {
+            "x": 32,
+            "y": 30,
+            "scale": 0.35049389948139215,
+            "rotation": 0,
+            "kind": "image",
+            "code": "soothing-breeze",
+            "source": "action",
+            "mate": "symbol1",
+            "mirrored": true
+          },
+          "text0": {
+            "x": 0,
+            "y": 32,
+            "scale": 1,
+            "rotation": 0,
+            "kind": "text",
+            "text": "Choose a player to **draw 4 cards** from their **discard pile**.",
+            "width": 80,
+            "height": 40,
+            "bold": false,
+            "isTitle": false,
+            "fontSize": 9
+          }
+        }
+      }
+    ]
+  }
+}

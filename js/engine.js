@@ -115,30 +115,6 @@ export class GameSession {
     }
   }
 
-  // Host-only debug terminal. A game lists its commands in `commands`:
-  //   commands: { name: { help: '/name <args> - what it does', run(state, args, ctx) { return 'reply'; } } }
-  // `args` is everything after the command name; `run` throws an Error for bad input.
-  // Returns { ok, text } with the reply to print.
-  runCommand(line) {
-    if (!this.isHost) return { ok: false, text: 'Only the host can run commands.' };
-    const [word = '', ...rest] = line.trim().replace(/^\//, '').split(/\s+/);
-    const cmds = this.game.commands || {};
-    const name = word.toLowerCase();
-    if (!name || name === 'help') {
-      const lines = Object.values(cmds).flatMap((c) => [].concat(c.help || []));
-      return { ok: true, text: lines.length ? ['/help - this list', ...lines].join('\n') : 'This game has no commands.' };
-    }
-    const cmd = cmds[name] || Object.values(cmds).find((c) => [].concat(c.aliases || []).includes(name));
-    if (!cmd) return { ok: false, text: `Unknown command /${word}. Type /help for the list.` };
-    try {
-      const reply = cmd.run(this.state, rest.join(' '), this.hostCtx);
-      this._broadcastState();
-      return { ok: true, text: reply ?? 'OK' };
-    } catch (err) {
-      return { ok: false, text: err.message };
-    }
-  }
-
   _pickColor() {
     const palette = this.config.playerColors || DEFAULT_COLORS;
     const used = new Set([...this.roster.values()].map((p) => p.color));
@@ -353,7 +329,7 @@ export class GameSession {
       this._pollInput();
       if (action && !e.repeat) this.sendAction(action, {});
       if (!e.repeat && this.game.keyAction) {
-        const result = this.game.keyAction(e.code, { keys: this.keys, local: this.local, config: this.config });
+        const result = this.game.keyAction(e.code, { keys: this.keys, local: this.local, config: this.config, event: e });
         for (const a of [].concat(result || [])) this.sendAction(a.name, a.payload);
       }
     });
@@ -402,6 +378,11 @@ export class GameSession {
       toWorld(e);
       this._pollInput();
       if (this.pointer.down) firePointer('move');
+    });
+    listen(this.canvas, 'pointerleave', () => {
+      if (this.pointer.down) return;
+      this.pointer.x = this.pointer.y = -10000;
+      this._pollInput();
     });
     const release = (e) => {
       const wasTouch = touches.delete(e.pointerId);
