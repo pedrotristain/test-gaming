@@ -3175,6 +3175,351 @@
           }
         }
       }
+    ],
+    "background-monster1": [
+      {
+        "savedAt": "2027-01-01T18:16:29.062Z",
+        "components": {
+          "background": {
+            "x": 79.83940349870946,
+            "y": -8.56334582154597,
+            "scale": 1.1,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/14c5ef63-1c0b-4c72-9579-ddc0788d6c50.jpg"
+          }
+        }
+      }
+    ],
+    "background-person1": [
+      {
+        "savedAt": "2027-01-01T17:59:36.223Z",
+        "components": {
+          "background": {
+            "x": 73.41554344708923,
+            "y": 10.09251471825063,
+            "scale": 1.3310000000000004,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/9600f401-a2ac-4c98-b27f-d5f288ebcb3f.jpg"
+          }
+        }
+      }
+    ],
+    "background-monster2": [
+      {
+        "savedAt": "2027-01-01T18:25:50.464Z",
+        "components": {
+          "background": {
+            "x": -5.812063856227961,
+            "y": 9.175013380227881,
+            "scale": 1.1,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/bfa991e8-bd10-488c-a84b-b878792d1f23.png"
+          }
+        }
+      }
+    ],
+    "background-monster3": [
+      {
+        "savedAt": "2027-01-01T18:36:11.689Z",
+        "components": {
+          "background": {
+            "x": -94.21661409043121,
+            "y": -44.6517317837755,
+            "scale": 1.4641000000000006,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/14c5ef63-1c0b-4c72-9579-ddc0788d6c50.jpg"
+          }
+        }
+      }
+    ],
+    "background-person2": [
+      {
+        "savedAt": "2027-01-01T18:36:35.068Z",
+        "components": {
+          "background": {
+            "x": 12.235923907848173,
+            "y": 0.6116675586818587,
+            "scale": 1.6105100000000008,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/9600f401-a2ac-4c98-b27f-d5f288ebcb3f.jpg"
+          }
+        }
+      }
+    ],
+    "background-person3": [
+      {
+        "savedAt": "2027-01-01T18:36:52.240Z",
+        "components": {
+          "background": {
+            "x": -47.41420514291179,
+            "y": 35.47671840354762,
+            "scale": 1.4641000000000006,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/9600f401-a2ac-4c98-b27f-d5f288ebcb3f.jpg"
+          }
+        }
+      }
+    ],
+    "background-person4": [
+      {
+        "savedAt": "2027-01-01T18:38:01.468Z",
+        "components": {
+          "background": {
+            "x": -168.54985183060884,
+            "y": -9.48084715956875,
+            "scale": 1.1,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/a5b4cbcc-d42d-4728-b576-3b5cdda3f154.jpg"
+          }
+        }
+      }
+    ],
+    "background-person5": [
+      {
+        "savedAt": "2027-01-01T18:38:20.493Z",
+        "components": {
+          "background": {
+            "x": 90.23993882038042,
+            "y": 20.796696995183144,
+            "scale": 1.2100000000000002,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/a5b4cbcc-d42d-4728-b576-3b5cdda3f154.jpg"
+          }
+        }
+      }
+    ],
+    "background-obstacle1": [
+      {
+        "savedAt": "2027-01-01T18:38:39.880Z",
+        "components": {
+          "background": {
+            "x": -47.108307045215575,
+            "y": 5.505008028136728,
+            "scale": 1.3310000000000004,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/53d67a31-8bf3-4980-b810-1eaddfb5fc14.jpg"
+          }
+        }
+      }
+    ],
+    "background-obstacle2": [
+      {
+        "savedAt": "2027-01-01T18:38:56.698Z",
+        "components": {
+          "background": {
+            "x": 83.81607876876019,
+            "y": -26.60753880266071,
+            "scale": 1.4641000000000006,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/53d67a31-8bf3-4980-b810-1eaddfb5fc14.jpg"
+          }
+        }
+      }
+    ],
+    "background-obstacle3": [
+      {
+        "savedAt": "2027-01-01T18:39:37.810Z",
+        "components": {
+          "background": {
+            "x": 115.93537902686177,
+            "y": 0,
+            "scale": 1.4641000000000006,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/f424b00a-047d-4021-a856-ad4017762325.png"
+          }
+        }
+      }
+    ],
+    "background-obstacle4": [
+      {
+        "savedAt": "2027-01-01T18:40:29.594Z",
+        "components": {
+          "background": {
+            "x": -124.50052576235535,
+            "y": -19.57336187781945,
+            "scale": 1.2100000000000002,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/f424b00a-047d-4021-a856-ad4017762325.png"
+          }
+        }
+      }
+    ],
+    "background-obstacle5": [
+      {
+        "savedAt": "2027-01-01T18:40:29.595Z",
+        "components": {
+          "background": {
+            "x": -125.72411815314022,
+            "y": -20.185029436501285,
+            "scale": 1.2100000000000002,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/f424b00a-047d-4021-a856-ad4017762325.png"
+          }
+        }
+      }
+    ],
+    "background-monster4": [
+      {
+        "savedAt": "2027-01-01T18:40:53.457Z",
+        "components": {
+          "background": {
+            "x": 125.72411815314027,
+            "y": 14.985855187705525,
+            "scale": 1.2100000000000002,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/bfa991e8-bd10-488c-a84b-b878792d1f23.png"
+          }
+        }
+      }
+    ],
+    "background-monster5": [
+      {
+        "savedAt": "2027-01-01T18:41:32.085Z",
+        "components": {
+          "background": {
+            "x": 15.906701080202609,
+            "y": 45.26339934245741,
+            "scale": 1.4641000000000006,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/f18b4d42-381f-499d-95d4-05688349e434.png"
+          }
+        }
+      }
+    ],
+    "background-miniboss1": [
+      {
+        "savedAt": "2027-01-01T18:47:23.839Z",
+        "components": {
+          "background": {
+            "x": 3.0589809769620304,
+            "y": 14.985855187705472,
+            "scale": 1.2100000000000002,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/0d7f86f4-6648-4f2d-a87a-d5906fe99b6a.jpg"
+          }
+        }
+      }
+    ],
+    "background-miniboss2": [
+      {
+        "savedAt": "2027-01-01T18:47:50.609Z",
+        "components": {
+          "background": {
+            "x": 10.706433419367208,
+            "y": 17.432525422432906,
+            "scale": 1.2100000000000002,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/822c3f7e-64ae-43e9-b6c5-fee84f070fc9.png"
+          }
+        }
+      }
+    ],
+    "background-miniboss3": [
+      {
+        "savedAt": "2027-01-01T18:51:23.131Z",
+        "components": {
+          "background": {
+            "x": -4.588471465443097,
+            "y": -10.09251471825063,
+            "scale": 1.1,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/7fa0b42f-18ed-4f9b-a93e-d452b33f30e1.jpg"
+          }
+        }
+      }
+    ],
+    "background-miniboss4": [
+      {
+        "savedAt": "2027-01-01T18:51:41.735Z",
+        "components": {
+          "background": {
+            "x": -16.518497275595067,
+            "y": 5.19917424879576,
+            "scale": 1.1,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/c42a2666-09c7-4eef-b2d2-99e1d5042a92.jpg"
+          }
+        }
+      }
+    ],
+    "background-miniboss5": [
+      {
+        "savedAt": "2027-01-01T18:53:24.724Z",
+        "components": {
+          "background": {
+            "x": 2.1412866838733695,
+            "y": 33.030048168820215,
+            "scale": 1.3310000000000004,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/9adb2fbd-503f-4e57-9fb7-25ca6b662aef.png"
+          }
+        }
+      }
+    ],
+    "background-event1": [
+      {
+        "savedAt": "2027-01-01T18:54:12.909Z",
+        "components": {
+          "background": {
+            "x": -29.366217378835756,
+            "y": -38.84088997629786,
+            "scale": 0.7513148009015777,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/23a18d70-dc4d-46e0-89db-2f42d940cd74.png"
+          }
+        }
+      }
+    ],
+    "background-event2": [
+      {
+        "savedAt": "2027-01-01T18:54:38.057Z",
+        "components": {
+          "background": {
+            "x": -4.282573367746842,
+            "y": -25.69003746463799,
+            "scale": 0.8264462809917354,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/83c6dc0e-64b7-45de-9c46-ea1d84871727.jpg"
+          }
+        }
+      }
+    ],
+    "background-event3": [
+      {
+        "savedAt": "2027-01-01T18:55:10.220Z",
+        "components": {
+          "background": {
+            "x": -1.223592390784812,
+            "y": -33.641715727502124,
+            "scale": 0.7513148009015777,
+            "rotation": 0,
+            "kind": "background",
+            "file": "cards/custom/ee638765-deea-4a40-a9eb-4da1b6c37498.jpg"
+          }
+        }
+      }
     ]
   }
 }

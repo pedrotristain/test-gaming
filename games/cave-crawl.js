@@ -56,9 +56,9 @@ for (const line of MINI_BOSSES) CHALLENGE_IDS.push(DUNGEON.push({ type: 'minibos
 for (const e of EVENTS) CHALLENGE_IDS.push(DUNGEON.push({ type: 'event', symbols: [], ...e }) - 1);
 const CHALLENGE_SET = new Set(CHALLENGE_IDS);
 const BOSS_LIST = BOSSES.map((b) => {
-  const boss = { ...b, type: 'boss', symbols: parseSymbols(b.symbols) };
+  const boss = { ...b, key: `boss:${b.name}`, type: 'boss', symbols: parseSymbols(b.symbols) };
   boss.phases = [boss];
-  if (b.finalForm) boss.phases.push({ ...b.finalForm, type: 'boss', symbols: parseSymbols(b.finalForm.symbols) });
+  if (b.finalForm) boss.phases.push({ ...b.finalForm, key: `boss:${b.finalForm.name}`, type: 'boss', symbols: parseSymbols(b.finalForm.symbols) });
   return boss;
 });
 // Boss Dungeon entries use c = -1 for the first phase, -2 for the final form.
@@ -89,7 +89,10 @@ for (const [color, counts] of Object.entries(DECKS)) {
   }
 }
 const CARD_BACKS = Object.fromEntries(COLOR_KEYS.map((color) => [color, { key: `back:${color}`, kind: 'back', color }]));
-
+const DUNGEON_BACKS = {
+  door: { key: 'back:door', kind: 'dungeonBack', name: 'Dungeon card back', color: 'red', file: 'cards/backgrounds/door.png', border: '#9ad9f5' },
+  challenge: { key: 'back:challenge', kind: 'dungeonBack', name: 'Challenge card back', color: 'red', file: 'cards/backgrounds/challenge.png', border: '#cfa3f5' },
+};
 // ---------- Host-side helpers ----------
 
 const rand = (n) => Math.floor(Math.random() * n);
@@ -279,10 +282,18 @@ function setupDungeon(s) {
   const doorCount = Math.min(DOOR_IDS.length, Math.max(1, Math.round(boss.doors)));
   const doors = shuffle([...DOOR_IDS]).slice(0, doorCount);
   const challenges = shuffle([...CHALLENGE_IDS]).slice(0, RULES.challengesPerPlayer * ids.length);
+  const backgrounds = Object.fromEntries(DUNGEON.map((card, index) => {
+    const prefix = `background-${card.type}`;
+    const variants = Object.entries(activeCardLayouts).filter(([key, layout]) =>
+      key.startsWith(prefix) && /^[1-5]$/.test(key.slice(prefix.length)) &&
+      layout.background && !layout.background.hidden);
+    return [index, variants.length ? structuredClone(pick(variants)[1].background) : null];
+  }));
   s.dungeon = {
     boss: s.bossIndex,
     deck: [-1, ...shuffle([...doors, ...challenges])],
     active: [],
+    backgrounds,
     handSize,
     timeLeft: RULES.timeLimitSec,
     paused: false,
@@ -304,7 +315,8 @@ function openEntry(s, c) {
   const d = s.dungeon;
   const card = DUNGEON[c];
   s.seq = (s.seq || 0) + 1;
-  const entry = { id: s.seq, c, need: [...card.symbols], f: RULES.flipDelaySec };
+  const entry = { id: s.seq, c, need: [...card.symbols], f: RULES.flipDelaySec,
+    background: d.backgrounds?.[c] ?? null };
   // Events resolve by themselves once flipped; only those that need a pick wait (RULES.eventDelaySec) for it.
   if (card.type === 'event' && card.choose) entry.t = RULES.eventDelaySec;
   d.active.push(entry);
@@ -766,27 +778,8 @@ function image(g, file, x, y, w, h, fallback = '#333', label = '') {
   if (label) text(g, label, x + w / 2, y + h / 2, 14, '#fff', 'center', 700);
 }
 
-function cardSurface(g, file, border, x, y, w, h) {
-  const radius = w * 0.08;
-  const im = getImage(file);
-  g.save();
-  rrect(g, x, y, w, h, radius);
-  g.clip();
-  g.fillStyle = file ? '#24212a' : '#fff';
-  g.fillRect(x, y, w, h);
-  if (im) {
-    const sw = Math.min(im.naturalWidth, im.naturalHeight * w / h);
-    const sh = Math.min(im.naturalHeight, im.naturalWidth * h / w);
-    g.drawImage(im, 0, 0, sw, sh, x, y, w, h);
-  }
-  g.restore();
-  if (border) box(g, x + w * 0.025, y + w * 0.025, w * 0.95, h - w * 0.05, radius, null, border, w * 0.05);
-}
-
 function cardBack(g, color, x, y, w, h) {
-  const layout = activeCardLayouts[CARD_BACKS[color].key];
-  if (layout) drawCardBack(g, CARD_BACKS[color], x, y, w, h, layout);
-  else cardSurface(g, COLORS[color].back, COLORS[color].hex, x, y, w, h);
+  drawCardBack(g, CARD_BACKS[color], x, y, w, h, activeCardLayouts[CARD_BACKS[color].key] || {});
 }
 
 function hit(L, x, y, w, h, onClick, extra = {}) {
@@ -893,30 +886,55 @@ function richWrap(g, s, cx, y, maxW, size, color, align = 'center') {
   return lines.length * lh;
 }
 
-function drawDungeonCard(g, card, entry, x, y, w, h) {
+function drawDungeonCard(g, card, entry, x, y, w, h, draft) {
   const k = w / CARD.w;
+  const layout = card.type === 'boss' ? (draft || activeCardLayouts[card.key] || {})
+    : draft || (entry?.background ? { background: entry.background } : {});
+  const background = backgroundComponent(card, layout);
   if (card.type === 'boss') {
+    if (background) drawBackgroundSurface(g, background, layout, x, y, w, h);
     box(g, x + 2 * k, y + 2 * k, w - 4 * k, h - 4 * k, 8 * k, null, '#dc3e36', 5 * k);
     drawDungeonSymbols(g, card, entry, x, w, y + h - 12 * k, k);
     return;
   }
-  const t = DOOR_TYPES[card.type];
-  const border = card.type === 'event' ? '#cfa3f5' : card.type === 'monster' || card.type === 'miniboss' ? '#dc3e36' : '#9ad9f5';
   cardShadow(g, x, y, w, h, 8 * k);
-  cardSurface(g, null, border, x, y, w, h);
-  const titleSize = fittedTextSize(g, card.name, w - 18 * k, 35 * k, 11 * k, 800);
-  wrapText(g, card.name, x + w / 2, y + 13 * k + titleSize / 2, w - 18 * k, titleSize, '#1d1d1d', 'center', 800);
-  text(g, t.label.toUpperCase(), x + w / 2, y + h - 18 * k, 10 * k, '#1d1d1d', 'center', 800, w - 14 * k);
+  drawBackgroundSurface(g, background, layout, x, y, w, h);
+  g.save();
+  g.translate(x, y);
+  g.scale(k, k);
+  rrect(g, 0, 0, CARD.w, CARD.h, 8);
+  g.clip();
+  g.fillStyle = '#e9dcb6';
+  g.beginPath();
+  g.moveTo(6, 12); g.lineTo(16, 12); g.lineTo(16, 7); g.lineTo(84, 7);
+  g.lineTo(84, 12); g.lineTo(94, 12); g.lineTo(88, 20); g.lineTo(94, 27);
+  g.lineTo(6, 27); g.lineTo(12, 20); g.closePath(); g.fill();
+  const titleSize = fittedTextSize(g, card.name.toUpperCase(), 70, 18, 8, 800);
+  const titleLines = wrapLines(g, card.name.toUpperCase(), 70);
+  wrapText(g, card.name.toUpperCase(), 50, 17 - (titleLines.length - 1) * titleSize * 0.625,
+    70, titleSize, '#39212b', 'center', 800);
   if (card.type === 'event') {
-    const bodyTop = (entry?.t != null ? 76 : 62) * k;
-    const bodySize = fittedTextSize(g, card.text, w - 18 * k, h - bodyTop - 34 * k, 10 * k, 800, 1.3);
-    richWrap(g, card.text, x + w / 2, y + bodyTop + bodySize / 2, w - 18 * k, bodySize, '#1d1d1d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 132, 100, 68);
+    const bodySize = fittedTextSize(g, card.text, 84, entry?.t != null ? 32 : 40, 10, 800, 1.3);
+    richWrap(g, card.text, 50, entry?.t != null ? 148 : 145, 84, bodySize, '#1d1d1d');
     if (entry?.t != null) {
-      text(g, `Choose in ${Math.max(0, Math.ceil(entry.t))}s`, x + w / 2, y + 64 * k, 10 * k, '#1d1d1d', 'center', 800);
+      text(g, `Choose in ${Math.max(0, Math.ceil(entry.t))}s`, 50, 138, 7, '#1d1d1d', 'center', 800);
     }
-    return;
+  } else {
+    drawDungeonSymbols(g, card, entry, 0, 100, 181, 1);
   }
-  drawDungeonSymbols(g, card, entry, x, w, y + h - 36 * k, k);
+  if (card.type !== 'event') {
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.moveTo(13, 184); g.lineTo(89, 182); g.lineTo(85, 197); g.lineTo(10, 198); g.closePath(); g.fill();
+  }
+  const icons = { monster: 'wolf-black', person: 'person-black', obstacle: 'mountain-black' };
+  const icon = icons[card.type] && getImage(`cards/actions/symbols/${icons[card.type]}.png`);
+  if (icon) g.drawImage(icon, 14, 183, 12, 12);
+  text(g, `${card.type === 'event' ? '★ ' : card.type === 'miniboss' ? '✦ ' : ''}${DOOR_TYPES[card.type].label.toUpperCase()}`,
+    card.type === 'event' ? 50 : 56, 191, 8, '#39212b', 'center', 800, card.type === 'event' ? 80 : 65);
+  g.restore();
 }
 
 function drawDungeonSymbols(g, card, entry, x, w, sy, k) {
@@ -943,7 +961,18 @@ function playerCardBorderColor(card) {
     ? '#276e9f' : COLORS[card.color].hex;
 }
 
+function backgroundComponent(card, layout) {
+  const background = layout.background;
+  const file = background?.file || (card.kind === 'back' ? COLORS[card.color].back : card.kind === 'dungeonBack' ? card.file : null);
+  if (!file || background?.hidden) return null;
+  const im = getImage(file);
+  const ratio = im ? im.naturalWidth / im.naturalHeight : CARD.w / CARD.h;
+  const w = Math.max(CARD.w, CARD.h * ratio);
+  return { id: 'background', kind: 'background', file, x: 50, y: 100, w, h: w / ratio, angle: 0 };
+}
+
 function playerCardComponents(card, layout = {}) {
+  const background = backgroundComponent(card, layout);
   const corners = [];
   const symbols = [];
   const makeCorner = (id, code = 'blue') => {
@@ -1003,7 +1032,7 @@ function playerCardComponents(card, layout = {}) {
       symbols.push({ id, kind: 'text', x: 50, y: 100, w: t.width, h: t.height, angle: 0 });
     }
   }
-  const components = [...corners, ...symbols.filter((component) => component.kind !== 'text'),
+  const components = [...(background ? [background] : []), ...corners, ...symbols.filter((component) => component.kind !== 'text'),
     ...symbols.filter((component) => component.kind === 'text'),
     { id: 'border', kind: 'border', x: 50, y: 100, w: 100, h: 200, angle: 0 }]
     .filter((component) => !layout[component.id]?.hidden);
@@ -1015,7 +1044,7 @@ function playerCardComponents(card, layout = {}) {
       let component = components.find((item) => item.id === id);
       if (!component) {
         component = makeCorner(id, layout[id]?.kind === 'corner' ? layout[id].code : 'blue');
-        components.splice(i, 0, component);
+        components.splice((background ? 1 : 0) + i, 0, component);
       }
       component.cornerColor = palette[i].color;
       component.resourceCornerCode = palette[i].code;
@@ -1026,12 +1055,6 @@ function playerCardComponents(card, layout = {}) {
 
 function componentTransform(layout, component) {
   return layout?.[component.id] || { x: 0, y: 0, scale: 1, rotation: 0 };
-}
-
-function componentName(component) {
-  const name = component.id === 'title' ? 'Title' : component.id === 'body' ? 'Description'
-    : component.kind === 'circle' ? component.id.replace('symbol', 'circle') : component.id;
-  return component.paired ? `${name} (pair)` : name;
 }
 
 function inlineTextRuns(value) {
@@ -1160,6 +1183,9 @@ function drawPlayerComponent(g, component, layout, color) {
   g.scale(t.scale, t.scale);
   if (component.kind === 'border') {
     box(g, -47.5, -97.5, 95, 195, t.roundness ?? 8, null, t.color || color, 5);
+  } else if (component.kind === 'background') {
+    const im = getImage(component.file);
+    if (im) g.drawImage(im, -component.w / 2, -component.h / 2, component.w, component.h);
   } else if (component.kind === 'circle') {
     drawSymbol(g, component.code, 0, 0, component.w / 2, false, false, t.color, true);
   } else if (component.kind === 'text') {
@@ -1180,13 +1206,26 @@ function drawPlayerComponent(g, component, layout, color) {
   g.restore();
 }
 
+function drawBackgroundSurface(g, background, layout, x, y, w, h) {
+  g.save();
+  g.translate(x, y);
+  g.scale(w / CARD.w, h / CARD.h);
+  rrect(g, 0, 0, CARD.w, CARD.h, 8);
+  g.clip();
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, CARD.w, CARD.h);
+  if (background) drawPlayerComponent(g, background, layout);
+  g.restore();
+}
+
 function drawCardBack(g, card, x, y, w, h, layout) {
-  cardSurface(g, COLORS[card.color].back, null, x, y, w, h);
   g.save();
   g.translate(x, y);
   g.scale(w / CARD.w, w / CARD.w);
   rrect(g, 0, 0, CARD.w, CARD.h, 8);
   g.clip();
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, CARD.w, CARD.h);
   for (const component of playerCardComponents(card, layout)) {
     drawPlayerComponent(g, component, layout, COLORS[card.color].hex);
   }
@@ -1451,7 +1490,13 @@ function drawPile(g, d, L, now, flying) {
 }
 
 function dungeonBack(c) {
-  return c >= 0 && CHALLENGE_SET.has(c) ? 'cards/backgrounds/challenge.png' : 'cards/backgrounds/door.png';
+  return c >= 0 && CHALLENGE_SET.has(c) ? DUNGEON_BACKS.challenge : DUNGEON_BACKS.door;
+}
+
+function drawDungeonBack(g, card, x, y, w, h, draft) {
+  const layout = draft || activeCardLayouts[card.key] || {};
+  drawBackgroundSurface(g, backgroundComponent(card, layout), layout, x, y, w, h);
+  box(g, x + w * 0.025, y + w * 0.025, w * 0.95, h - w * 0.05, w * 0.08, null, card.border, w * 0.05);
 }
 
 // Dungeon cards fly to the table and turn over.
@@ -1465,7 +1510,7 @@ function drawFlipping(g, s, e, t, x, y, w, h) {
   g.scale(Math.max(0.02, Math.abs(Math.cos(Math.PI * t))), 1);
   if (t < 0.5) {
     cardShadow(g, -fw / 2, -fh / 2, fw, fh, 8);
-    cardSurface(g, dungeonBack(e.c), CHALLENGE_SET.has(e.c) ? '#cfa3f5' : '#9ad9f5', -fw / 2, -fh / 2, fw, fh);
+    drawDungeonBack(g, dungeonBack(e.c), -fw / 2, -fh / 2, fw, fh);
   } else drawDungeonCard(g, entryCard(s, e), e, -fw / 2, -fh / 2, fw, fh);
   g.restore();
 }
@@ -1495,7 +1540,7 @@ function drawDeck(g, s, view) {
     g.rotate(Math.sin(now / 40) * 0.05 * burst);
     cardShadow(g, -DECK.w / 2, -DECK.h / 2, DECK.w, DECK.h, 8);
     const c = d.deck[d.deck.length - 1];
-    cardSurface(g, dungeonBack(c), CHALLENGE_SET.has(c) ? '#cfa3f5' : '#9ad9f5', -DECK.w / 2, -DECK.h / 2, DECK.w, DECK.h);
+    drawDungeonBack(g, dungeonBack(c), -DECK.w / 2, -DECK.h / 2, DECK.w, DECK.h);
     g.restore();
   }
   if (!due) return;

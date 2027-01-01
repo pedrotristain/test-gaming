@@ -4,7 +4,7 @@ export function validComponents(components) {
   if (!components || typeof components !== 'object' || Array.isArray(components)) return false;
   const entries = Object.entries(components);
   return entries.every(([id, t]) => {
-    if (!(/^(border|corner\d+|symbol\d+|text\d+|title|body)$/.test(id) && t && typeof t === 'object' &&
+    if (!(/^(background|border|corner\d+|symbol\d+|text\d+|title|body)$/.test(id) && t && typeof t === 'object' &&
     ['x', 'y', 'scale', 'rotation'].every((key) => Number.isFinite(t[key])) &&
     Math.abs(t.x) <= 10000 && Math.abs(t.y) <= 10000 &&
     t.scale >= 0.05 && t.scale <= 10 && Math.abs(t.rotation) <= 1000 &&
@@ -17,7 +17,10 @@ export function validComponents(components) {
     (t.fontSize === undefined || (t.kind === 'text' && Number.isFinite(t.fontSize) && t.fontSize >= 1 && t.fontSize <= 100)) &&
     (t.isTitle === undefined || (t.kind === 'text' && typeof t.isTitle === 'boolean')) &&
     (t.source === undefined || (t.source === 'action' && t.kind === 'image')) &&
+    (t.file === undefined || (id === 'background' && t.kind === 'background' &&
+      /^cards\/(?:custom\/[a-z0-9-]+\.(?:png|jpg|webp)|backgrounds\/(?:red|yellow|green|purple|blue|door|challenge)\.png)$/.test(t.file))) &&
     (t.kind === undefined ||
+      (t.kind === 'background' && id === 'background' && typeof t.file === 'string') ||
       ((t.kind === 'image' || t.kind === 'circle') && /^symbol\d+$/.test(id) &&
         (t.source === 'action' ? ACTION_SYMBOLS.includes(t.code) : Object.hasOwn(RESOURCES, t.code))) ||
       (t.kind === 'text' && /^(text\d+|title|body)$/.test(id) && typeof t.text === 'string' && t.text.trim().length > 0 &&
@@ -25,7 +28,7 @@ export function validComponents(components) {
         Number.isFinite(t.width) && t.width >= 10 && t.width <= 200 &&
         Number.isFinite(t.height) && t.height >= 10 && t.height <= 200) ||
       (t.kind === 'corner' && /^corner[01]$/.test(id) && CORNER_ASSETS.includes(t.code))))) return false;
-    if (t.kind === undefined && /^text\d+$/.test(id)) return false;
+    if (t.kind === undefined && /^(text\d+|background)$/.test(id)) return false;
     if (t.mate === undefined && t.mirrored === undefined) return true;
     if (!['image', 'circle'].includes(t.kind) || typeof t.mate !== 'string' || t.mate === id ||
         typeof t.mirrored !== 'boolean' || !Object.hasOwn(components, t.mate)) return false;
